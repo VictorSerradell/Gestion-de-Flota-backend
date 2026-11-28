@@ -44,6 +44,7 @@ import com.company.nopar.repository.WaveRepository;
 import com.company.nopar.security.LoginRateLimiter;
 import com.company.nopar.service.AnnouncementService;
 import com.company.nopar.service.DeviceService;
+import com.company.nopar.service.ExteriorPhotos;
 import com.company.nopar.service.FileStorageService;
 import com.company.nopar.service.InspectionService;
 import com.company.nopar.service.RefreshTokenService;
@@ -125,7 +126,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * Prueba de integración contra un PostgreSQL real levantado con Testcontainers (hace falta Docker en marcha).
  *
  * Lo que no pueden comprobar los tests con mocks:
- * - que Flyway construye el esquema completo (de V1 a V14) sobre una base de datos vacía y que Hibernate
+ * - que Flyway construye el esquema completo (de V1 a V15) sobre una base de datos vacía y que Hibernate
  *   (ddl-auto: validate) acepta ese esquema: si un nombre de columna no coincide, el contexto ni arranca;
  * - que los listados paginados se convierten a respuestas FUERA de la transacción, como hace el controlador con
  *   open-in-view desactivado, sin LazyInitializationException y sin una consulta extra por inspección (N+1);
@@ -282,7 +283,7 @@ class PostgresIntegrationTest {
         List<String> uniques = jdbc.queryForList(
                 "select conname from pg_constraint where contype = 'u'", String.class);
 
-        assertThat(applied).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14");
+        assertThat(applied).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15");
         assertThat(indexes).contains(
                 "idx_vehicle_inspections_vehicle_date",
                 "idx_vehicle_inspections_driver_date",
@@ -501,7 +502,7 @@ class PostgresIntegrationTest {
         InspectionCreateRequest rollback =
                 new InspectionCreateRequest(van.getId(), 4999, true, true, true, null, true, true, true);
 
-        assertThatThrownBy(() -> inspectionService.createInspection(rollback, odometerPhoto(), null, exteriorPhoto(), driver))
+        assertThatThrownBy(() -> inspectionService.createInspection(rollback, odometerPhoto(), null, exteriorPhotos(), driver))
                 .isInstanceOf(InvalidKilometersException.class);
 
         Vehicle after = vehicleRepository.findById(van.getId()).orElseThrow();
@@ -659,14 +660,19 @@ class PostgresIntegrationTest {
         User other = saveUser("other", User.Role.DRIVER);
         VehicleInspection report = report(saveVehicle("1111AAA", 1000), author, 1100, null);
         String odometerUrl = "/api/v1/inspections/" + report.getId() + "/photos/odometer";
-        String exteriorUrl = "/api/v1/inspections/" + report.getId() + "/photos/exterior";
+        String base = "/api/v1/inspections/" + report.getId() + "/photos/";
 
-        // El listado trae la URL de las fotos que existen (las mismas que atiende el controlador) y nada para la baliza
+        // El listado trae la URL de las fotos que existen (las mismas que atiende el controlador): el cuentakilómetros y
+        // las cuatro del exterior; nada para la baliza ni para la foto exterior única de los partes antiguos
         mockMvc.perform(get("/api/v1/inspections/driver/me").with(user(author)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].odometerPhotoUrl").value(odometerUrl))
                 .andExpect(jsonPath("$.content[0].beaconPhotoUrl").doesNotExist())
-                .andExpect(jsonPath("$.content[0].exteriorPhotoUrl").value(exteriorUrl));
+                .andExpect(jsonPath("$.content[0].exteriorPhotoUrl").doesNotExist())
+                .andExpect(jsonPath("$.content[0].frontPhotoUrl").value(base + "front"))
+                .andExpect(jsonPath("$.content[0].leftPhotoUrl").value(base + "left"))
+                .andExpect(jsonPath("$.content[0].rightPhotoUrl").value(base + "right"))
+                .andExpect(jsonPath("$.content[0].rearPhotoUrl").value(base + "rear"));
 
         // El conductor del parte, un encargado y un administrador la descargan, con su tipo y con caché solo privada
         for (User allowed : List.of(author, manager, admin)) {
@@ -676,6 +682,19 @@ class PostgresIntegrationTest {
                     .andExpect(content().bytes(JPEG))
                     .andExpect(header().string("Cache-Control", "max-age=3600, private"));
         }
+
+        // Las cuatro del exterior, igual: la ven el conductor del parte, el encargado y el administrador
+        for (String side : List.of("front", "left", "right", "rear")) {
+            for (User allowed : List.of(author, manager, admin)) {
+                mockMvc.perform(get(base + side).with(user(allowed)))
+                        .andExpect(status().isOk())
+                        .andExpect(content().contentType(MediaType.IMAGE_JPEG))
+                        .andExpect(content().bytes(JPEG));
+            }
+            mockMvc.perform(get(base + side).with(user(other))).andExpect(status().isForbidden());
+        }
+        // La foto exterior única es de los partes antiguos: un parte nuevo no la tiene
+        mockMvc.perform(get(base + "exterior").with(user(admin))).andExpect(status().isNotFound());
 
         // Otro conductor no ve las fotos de un parte ajeno, y sin token ni se llega al controlador
         mockMvc.perform(get(odometerUrl).with(user(other))).andExpect(status().isForbidden());
@@ -1997,11 +2016,18 @@ class PostgresIntegrationTest {
         setInspectionDate(jdbc, recent, today.minusDays(1).atTime(9, 0));
         VehicleInspection oldBefore = inspectionRepository.findById(old.getId()).orElseThrow();
         String oldOdometer = oldBefore.getOdometerPhotoPath();
-        String oldExterior = oldBefore.getExteriorPhotosPath();
+        List<String> oldExterior = List.of(
+                oldBefore.getExteriorFrontPhotoPath(), oldBefore.getExteriorLeftPhotoPath(),
+                oldBefore.getExteriorRightPhotoPath(), oldBefore.getExteriorRearPhotoPath());
+        // Un parte de antes de las cuatro fotos del exterior tenía una sola (exterior_photos_path): también se retira
+        Path legacyExterior = UPLOADS.resolve("legacy-exterior.jpg");
+        Files.write(legacyExterior, JPEG);
+        jdbc.update("update vehicle_inspections set exterior_photos_path = ? where id = ?",
+                legacyExterior.getFileName().toString(), old.getId());
         String limitOdometer = inspectionRepository.findById(limit.getId()).orElseThrow().getOdometerPhotoPath();
-        String recentExterior = inspectionRepository.findById(recent.getId()).orElseThrow().getExteriorPhotosPath();
+        String recentExterior = inspectionRepository.findById(recent.getId()).orElseThrow().getExteriorFrontPhotoPath();
         assertThat(oldOdometer).isNotNull();
-        assertThat(oldExterior).isNotNull();
+        assertThat(oldExterior).doesNotContainNull().hasSize(4);
 
         inspectionPhotoRetention.deleteOldPhotos();
 
@@ -2010,17 +2036,26 @@ class PostgresIntegrationTest {
         assertThat(oldAfter.getOdometerPhotoPath()).isNull();
         assertThat(oldAfter.getBeaconPhotoPath()).isNull();
         assertThat(oldAfter.getExteriorPhotosPath()).isNull();
+        assertThat(oldAfter.getExteriorFrontPhotoPath()).isNull();
+        assertThat(oldAfter.getExteriorLeftPhotoPath()).isNull();
+        assertThat(oldAfter.getExteriorRightPhotoPath()).isNull();
+        assertThat(oldAfter.getExteriorRearPhotoPath()).isNull();
         assertThat(oldAfter.getDamagesReported()).isEqualTo("Golpe en el paragolpes");
         assertThat(oldAfter.getStatus()).isEqualTo(VehicleInspection.InspectionStatus.SUBMITTED);
         assertThat(oldAfter.getKilometers()).isEqualTo(1100);
         assertThat(Files.exists(UPLOADS.resolve(oldOdometer))).isFalse();
-        assertThat(Files.exists(UPLOADS.resolve(oldExterior))).isFalse();
+        oldExterior.forEach(file -> assertThat(Files.exists(UPLOADS.resolve(file))).isFalse());
+        assertThat(Files.exists(legacyExterior)).isFalse();
 
         // La respuesta de la API ya no ofrece fotos y pedirlas da 404
         InspectionResponse response = savedResponse(old);
         assertThat(response.odometerPhotoUrl()).isNull();
         assertThat(response.exteriorPhotoUrl()).isNull();
+        assertThat(response.frontPhotoUrl()).isNull();
+        assertThat(response.rearPhotoUrl()).isNull();
         mockMvc.perform(get("/api/v1/inspections/{id}/photos/odometer", old.getId()).with(user(admin)))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(get("/api/v1/inspections/{id}/photos/front", old.getId()).with(user(admin)))
                 .andExpect(status().isNotFound());
 
         // El día límite y lo reciente siguen con sus fotos, en la base de datos y en el disco
@@ -2028,7 +2063,7 @@ class PostgresIntegrationTest {
         assertThat(Files.exists(UPLOADS.resolve(recentExterior))).isTrue();
         assertThat(inspectionRepository.findById(limit.getId()).orElseThrow().getOdometerPhotoPath())
                 .isEqualTo(limitOdometer);
-        mockMvc.perform(get("/api/v1/inspections/{id}/photos/exterior", recent.getId()).with(user(admin)))
+        mockMvc.perform(get("/api/v1/inspections/{id}/photos/front", recent.getId()).with(user(admin)))
                 .andExpect(status().isOk());
 
         // Una segunda pasada no encuentra nada más que quitar y no falla
@@ -2562,7 +2597,7 @@ class PostgresIntegrationTest {
     private VehicleInspection report(Vehicle vehicle, User driver, int kilometers, String damages) {
         InspectionCreateRequest request = new InspectionCreateRequest(
                 vehicle.getId(), kilometers, true, true, true, damages, true, true, true);
-        return inspectionService.createInspection(request, odometerPhoto(), null, exteriorPhoto(), driver);
+        return inspectionService.createInspection(request, odometerPhoto(), null, exteriorPhotos(), driver);
     }
 
     /** Cambia la fecha de un parte ya guardado (el servicio siempre lo crea con la hora actual). */
@@ -2662,8 +2697,12 @@ class PostgresIntegrationTest {
         return new MockMultipartFile("odometerPhoto", "odometer.jpg", "image/jpeg", JPEG);
     }
 
-    private static MockMultipartFile exteriorPhoto() {
-        return new MockMultipartFile("exteriorPhoto", "exterior.jpg", "image/jpeg", JPEG);
+    private static ExteriorPhotos exteriorPhotos() {
+        return new ExteriorPhotos(
+                new MockMultipartFile("frontPhoto", "front.jpg", "image/jpeg", JPEG),
+                new MockMultipartFile("leftPhoto", "left.jpg", "image/jpeg", JPEG),
+                new MockMultipartFile("rightPhoto", "right.jpg", "image/jpeg", JPEG),
+                new MockMultipartFile("rearPhoto", "rear.jpg", "image/jpeg", JPEG));
     }
 
     private static List<InspectionResponse> responses(Page<VehicleInspection> page) {

@@ -13,6 +13,8 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -90,6 +92,23 @@ public class ApiExceptionHandler {
     @ExceptionHandler(MissingServletRequestParameterException.class)
     public ProblemDetail handleMissingParameter(MissingServletRequestParameterException ex) {
         return problem(HttpStatus.BAD_REQUEST, "Datos no válidos", "Falta el parámetro '" + ex.getParameterName() + "'");
+    }
+
+    /** Falta una parte de un multipart (p. ej. una de las fotos del parte): casi siempre, una app sin actualizar. */
+    @ExceptionHandler(MissingServletRequestPartException.class)
+    public ProblemDetail handleMissingPart(MissingServletRequestPartException ex) {
+        return problem(HttpStatus.BAD_REQUEST, "Datos no válidos",
+                "Falta la parte '" + ex.getRequestPartName() + "' de la petición. Si es un parte de vehículo, actualiza la app: ahora lleva las cuatro fotos del exterior");
+    }
+
+    /**
+     * Un fichero (o la petición entera) supera el máximo de application.yaml: 10 MB por foto. La app ya descarta antes
+     * las fotos que se pasan y reduce las que sube, así que esto solo salta con un cliente que no lo hace.
+     */
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ProblemDetail handleUploadTooLarge(MaxUploadSizeExceededException ex) {
+        return problem(HttpStatus.valueOf(413), "Archivo demasiado grande",
+                "Una de las fotos pesa más de 10 MB. Hazla de nuevo con menos resolución");
     }
 
     /** Un parámetro de ruta o de query con un formato que no corresponde (una fecha mal escrita, un enum desconocido). */

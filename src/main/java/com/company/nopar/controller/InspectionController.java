@@ -7,6 +7,7 @@ import com.company.nopar.entity.InspectionPhotoType;
 import com.company.nopar.entity.User;
 import com.company.nopar.entity.VehicleInspection;
 import com.company.nopar.exception.ResourceNotFoundException;
+import com.company.nopar.service.ExteriorPhotos;
 import com.company.nopar.service.FileStorageService;
 import com.company.nopar.service.InspectionService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -41,7 +42,7 @@ public class InspectionController {
 
     /** Alta del parte de inspección: datos y checklist en la parte "data" (JSON) y las fotos como ficheros. */
     @Operation(summary = "Registra el parte matutino de un vehículo",
-            description = "Multipart: la parte `data` es un JSON (Content-Type application/json) con kilómetros, checklist y aceptaciones; `odometerPhoto` y `exteriorPhoto` son obligatorias; `beaconPhoto` es opcional. Solo se aceptan imágenes JPEG o PNG (se comprueba el contenido, no el nombre). El conductor sale del token. Queda APPROVED si el checklist es correcto y no se reportan daños; en otro caso SUBMITTED, pendiente de que un administrador lo revise. Si el conductor tiene turno ese día, la respuesta trae `shiftId` y `assignedVehicleMatches` (si la furgoneta del parte es la asignada); es solo informativo y nunca rechaza el parte.")
+            description = "Multipart: la parte `data` es un JSON (Content-Type application/json) con kilómetros, checklist y aceptaciones; `odometerPhoto` y las cuatro del exterior (`frontPhoto`, `leftPhoto`, `rightPhoto` y `rearPhoto`: frontal, lateral izquierdo, lateral derecho y trasera) son obligatorias; `beaconPhoto` es opcional. Solo se aceptan imágenes JPEG o PNG (se comprueba el contenido, no el nombre). El conductor sale del token. Queda APPROVED si el checklist es correcto y no se reportan daños; en otro caso SUBMITTED, pendiente de que un administrador lo revise. Si el conductor tiene turno ese día, la respuesta trae `shiftId` y `assignedVehicleMatches` (si la furgoneta del parte es la asignada); es solo informativo y nunca rechaza el parte.")
     @ApiResponse(responseCode = "400", description = "Datos no válidos o archivo que no es JPEG/PNG")
     @ApiResponse(responseCode = "404", description = "El vehículo no existe")
     @ApiResponse(responseCode = "409", description = "Kilómetros menores que los registrados, o vehículo en MAINTENANCE")
@@ -51,17 +52,21 @@ public class InspectionController {
             @Valid @RequestPart("data") InspectionCreateRequest request,
             @RequestPart("odometerPhoto") MultipartFile odometerPhoto,
             @RequestPart(value = "beaconPhoto", required = false) MultipartFile beaconPhoto,
-            @RequestPart("exteriorPhoto") MultipartFile exteriorPhoto,
+            @RequestPart("frontPhoto") MultipartFile frontPhoto,
+            @RequestPart("leftPhoto") MultipartFile leftPhoto,
+            @RequestPart("rightPhoto") MultipartFile rightPhoto,
+            @RequestPart("rearPhoto") MultipartFile rearPhoto,
             @AuthenticationPrincipal User currentUser // el conductor sale del token JWT, no lo envía el cliente
     ) {
         VehicleInspection savedInspection = inspectionService.createInspection(
-                request, odometerPhoto, beaconPhoto, exteriorPhoto, currentUser
+                request, odometerPhoto, beaconPhoto,
+                new ExteriorPhotos(frontPhoto, leftPhoto, rightPhoto, rearPhoto), currentUser
         );
         return ResponseEntity.status(HttpStatus.CREATED).body(InspectionResponse.from(savedInspection));
     }
 
     /**
-     * Una foto del parte: odometer, beacon o exterior. La ven el conductor que hizo el parte, los encargados y los administradores.
+     * Una foto del parte: odometer, beacon, front, left, right o rear (y exterior, la foto única de los partes antiguos). La ven el conductor que hizo el parte, los encargados y los administradores.
      * Se pide con la cabecera Authorization, así que un cliente web la descarga como blob en vez de usar
      * {@code <img src>} directamente. Es privada para la caché: solo la guarda el dispositivo de quien la pidió.
      */
@@ -77,12 +82,12 @@ public class InspectionController {
     @PreAuthorize("hasAnyRole('DRIVER', 'MANAGER', 'ADMIN')")
     public ResponseEntity<Resource> getPhoto(
             @PathVariable Long id,
-            @Parameter(description = "Foto que se pide", schema = @Schema(allowableValues = {"odometer", "beacon", "exterior"}))
+            @Parameter(description = "Foto que se pide", schema = @Schema(allowableValues = {"odometer", "beacon", "front", "left", "right", "rear", "exterior"}))
             @PathVariable String type,
             @AuthenticationPrincipal User currentUser) {
         InspectionPhotoType photoType = InspectionPhotoType.fromSlug(type)
                 .orElseThrow(() -> new ResourceNotFoundException(
-                        "Tipo de foto no válido. Use odometer, beacon o exterior"));
+                        "Tipo de foto no válido. Use odometer, beacon, front, left, right, rear o exterior"));
         FileStorageService.StoredFile photo = inspectionService.getPhoto(id, photoType, currentUser);
         return ResponseEntity.ok()
                 .contentType(photo.mediaType())

@@ -43,7 +43,14 @@ public class VehicleInspection {
     // Campos para rutas de fotos y evidencias
     private String odometerPhotoPath;
     private String beaconPhotoPath;
+    /** Foto exterior única de los partes anteriores a las cuatro fotos del exterior; los partes nuevos la dejan a null. */
     private String exteriorPhotosPath;
+
+    // Las cuatro fotos del exterior: frontal, lateral izquierdo, lateral derecho y trasera (null en los partes antiguos)
+    private String exteriorFrontPhotoPath;
+    private String exteriorLeftPhotoPath;
+    private String exteriorRightPhotoPath;
+    private String exteriorRearPhotoPath;
 
     @Column(columnDefinition = "TEXT")
     private String damagesReported;
@@ -111,6 +118,18 @@ public class VehicleInspection {
 
     public String getExteriorPhotosPath() { return exteriorPhotosPath; }
     public void setExteriorPhotosPath(String exteriorPhotosPath) { this.exteriorPhotosPath = exteriorPhotosPath; }
+
+    public String getExteriorFrontPhotoPath() { return exteriorFrontPhotoPath; }
+    public void setExteriorFrontPhotoPath(String exteriorFrontPhotoPath) { this.exteriorFrontPhotoPath = exteriorFrontPhotoPath; }
+
+    public String getExteriorLeftPhotoPath() { return exteriorLeftPhotoPath; }
+    public void setExteriorLeftPhotoPath(String exteriorLeftPhotoPath) { this.exteriorLeftPhotoPath = exteriorLeftPhotoPath; }
+
+    public String getExteriorRightPhotoPath() { return exteriorRightPhotoPath; }
+    public void setExteriorRightPhotoPath(String exteriorRightPhotoPath) { this.exteriorRightPhotoPath = exteriorRightPhotoPath; }
+
+    public String getExteriorRearPhotoPath() { return exteriorRearPhotoPath; }
+    public void setExteriorRearPhotoPath(String exteriorRearPhotoPath) { this.exteriorRearPhotoPath = exteriorRearPhotoPath; }
 
     public String getDamagesReported() { return damagesReported; }
     public void setDamagesReported(String damagesReported) { this.damagesReported = damagesReported; }

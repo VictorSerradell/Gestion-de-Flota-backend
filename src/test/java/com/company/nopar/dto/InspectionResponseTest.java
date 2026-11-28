@@ -31,6 +31,7 @@ class InspectionResponseTest {
         assertThat(response.odometerPhotoUrl()).isEqualTo("/api/v1/inspections/1/photos/odometer");
         assertThat(response.beaconPhotoUrl()).isNull();
         assertThat(response.exteriorPhotoUrl()).isNull();
+        assertThat(response.frontPhotoUrl()).isNull();
         // ni el hash de la contraseña ni la ruta de las fotos en el servidor salen en la respuesta
         assertThat(response.toString())
                 .doesNotContain("hash-que-no-debe-salir")
@@ -85,16 +86,28 @@ class InspectionResponseTest {
         inspection.setOdometerPhotoPath("3f2c9a-odometro.jpg");
         inspection.setBeaconPhotoPath("7b1d44-baliza.png");
         inspection.setExteriorPhotosPath("c9e0aa-exterior.jpg");
+        inspection.setExteriorFrontPhotoPath("11aa-frontal.jpg");
+        inspection.setExteriorLeftPhotoPath("22bb-izquierda.jpg");
+        inspection.setExteriorRightPhotoPath("33cc-derecha.jpg");
+        inspection.setExteriorRearPhotoPath("44dd-trasera.jpg");
 
         InspectionResponse response = InspectionResponse.from(inspection);
 
         assertThat(response.odometerPhotoUrl()).isEqualTo("/api/v1/inspections/1/photos/odometer");
         assertThat(response.beaconPhotoUrl()).isEqualTo("/api/v1/inspections/1/photos/beacon");
         assertThat(response.exteriorPhotoUrl()).isEqualTo("/api/v1/inspections/1/photos/exterior");
+        assertThat(response.frontPhotoUrl()).isEqualTo("/api/v1/inspections/1/photos/front");
+        assertThat(response.leftPhotoUrl()).isEqualTo("/api/v1/inspections/1/photos/left");
+        assertThat(response.rightPhotoUrl()).isEqualTo("/api/v1/inspections/1/photos/right");
+        assertThat(response.rearPhotoUrl()).isEqualTo("/api/v1/inspections/1/photos/rear");
         assertThat(response.toString())
                 .doesNotContain("odometro.jpg")
                 .doesNotContain("baliza.png")
-                .doesNotContain("exterior.jpg");
+                .doesNotContain("exterior.jpg")
+                .doesNotContain("frontal.jpg")
+                .doesNotContain("izquierda.jpg")
+                .doesNotContain("derecha.jpg")
+                .doesNotContain("trasera.jpg");
     }
 
     @Test
@@ -104,6 +117,10 @@ class InspectionResponseTest {
         assertThat(response.odometerPhotoUrl()).isNull();
         assertThat(response.beaconPhotoUrl()).isNull();
         assertThat(response.exteriorPhotoUrl()).isNull();
+        assertThat(response.frontPhotoUrl()).isNull();
+        assertThat(response.leftPhotoUrl()).isNull();
+        assertThat(response.rightPhotoUrl()).isNull();
+        assertThat(response.rearPhotoUrl()).isNull();
     }
 
     @Test
@@ -139,7 +156,8 @@ class InspectionResponseTest {
 
         assertThat(components).doesNotContain(
                 "driver", "vehicle", "reviewedBy", "password",
-                "odometerPhotoPath", "beaconPhotoPath", "exteriorPhotosPath");
+                "odometerPhotoPath", "beaconPhotoPath", "exteriorPhotosPath",
+                "exteriorFrontPhotoPath", "exteriorLeftPhotoPath", "exteriorRightPhotoPath", "exteriorRearPhotoPath");
     }
 
     private static VehicleInspection fullInspection() {

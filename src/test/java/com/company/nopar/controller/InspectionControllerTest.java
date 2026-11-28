@@ -20,6 +20,7 @@ import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 import java.nio.charset.StandardCharsets;
 
@@ -72,7 +73,10 @@ class InspectionControllerTest {
         mockMvc.perform(multipart("/api/v1/inspections")
                         .file(data(VALID_DATA))
                         .file(odometerPhoto())
-                        .file(exteriorPhoto()))
+                        .file(frontPhoto())
+                        .file(leftPhoto())
+                        .file(rightPhoto())
+                        .file(rearPhoto()))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.id").value(1))
                 .andExpect(jsonPath("$.vehicleLicensePlate").value("1234-ABC"))
@@ -94,7 +98,10 @@ class InspectionControllerTest {
         mockMvc.perform(multipart("/api/v1/inspections")
                         .file(data(VALID_DATA))
                         .file(odometerPhoto())
-                        .file(exteriorPhoto()))
+                        .file(frontPhoto())
+                        .file(leftPhoto())
+                        .file(rightPhoto())
+                        .file(rearPhoto()))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.title").value("Archivo no válido"))
                 .andExpect(jsonPath("$.detail").value("Formato de archivo no permitido. Solo se aceptan imágenes JPEG y PNG."));
@@ -108,7 +115,10 @@ class InspectionControllerTest {
         mockMvc.perform(multipart("/api/v1/inspections")
                         .file(data(VALID_DATA))
                         .file(odometerPhoto())
-                        .file(exteriorPhoto()))
+                        .file(frontPhoto())
+                        .file(leftPhoto())
+                        .file(rightPhoto())
+                        .file(rearPhoto()))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.title").value("Recurso no encontrado"));
     }
@@ -122,7 +132,10 @@ class InspectionControllerTest {
         mockMvc.perform(multipart("/api/v1/inspections")
                         .file(data(VALID_DATA))
                         .file(odometerPhoto())
-                        .file(exteriorPhoto()))
+                        .file(frontPhoto())
+                        .file(leftPhoto())
+                        .file(rightPhoto())
+                        .file(rearPhoto()))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.title").value("Kilómetros no válidos"))
                 .andExpect(jsonPath("$.detail").value(detail));
@@ -137,18 +150,57 @@ class InspectionControllerTest {
         mockMvc.perform(multipart("/api/v1/inspections")
                         .file(data(VALID_DATA))
                         .file(odometerPhoto())
-                        .file(exteriorPhoto()))
+                        .file(frontPhoto())
+                        .file(leftPhoto())
+                        .file(rightPhoto())
+                        .file(rearPhoto()))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.title").value("Estado no válido"))
                 .andExpect(jsonPath("$.detail").value(detail));
     }
 
     @Test
-    void givenNoExteriorPhoto_whenCreateInspection_thenBadRequestAndServiceNotCalled() throws Exception {
+    void givenNoExteriorPhotos_whenCreateInspection_thenBadRequestAndServiceNotCalled() throws Exception {
+        // lo que mandaba la app anterior: solo la foto del cuentakilómetros y una exterior
         mockMvc.perform(multipart("/api/v1/inspections")
                         .file(data(VALID_DATA))
-                        .file(odometerPhoto()))
-                .andExpect(status().isBadRequest());
+                        .file(odometerPhoto())
+                        .file(new MockMultipartFile("exteriorPhoto", "ext.jpg", "image/jpeg", new byte[]{1, 2, 3})))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.title").value("Datos no válidos"))
+                .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("frontPhoto")))
+                .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("actualiza la app")));
+
+        verifyNoInteractions(inspectionService);
+    }
+
+    @Test
+    void givenUploadOverTheSizeLimit_whenCreateInspection_thenPayloadTooLargeWithAClearMessage() throws Exception {
+        when(inspectionService.createInspection(any(), any(), any(), any(), any()))
+                .thenThrow(new MaxUploadSizeExceededException(10L * 1024 * 1024));
+
+        mockMvc.perform(multipart("/api/v1/inspections")
+                        .file(data(VALID_DATA))
+                        .file(odometerPhoto())
+                        .file(frontPhoto())
+                        .file(leftPhoto())
+                        .file(rightPhoto())
+                        .file(rearPhoto()))
+                .andExpect(status().is(413))
+                .andExpect(jsonPath("$.title").value("Archivo demasiado grande"))
+                .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("10 MB")));
+    }
+
+    @Test
+    void givenOneOfTheFourExteriorPhotosMissing_whenCreateInspection_thenBadRequestNamingThePartAndServiceNotCalled() throws Exception {
+        mockMvc.perform(multipart("/api/v1/inspections")
+                        .file(data(VALID_DATA))
+                        .file(odometerPhoto())
+                        .file(frontPhoto())
+                        .file(leftPhoto())
+                        .file(rightPhoto()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("rearPhoto")));
 
         verifyNoInteractions(inspectionService);
     }
@@ -158,7 +210,10 @@ class InspectionControllerTest {
         mockMvc.perform(multipart("/api/v1/inspections")
                         .file(data(DATA_WITHOUT_LIABILITY))
                         .file(odometerPhoto())
-                        .file(exteriorPhoto()))
+                        .file(frontPhoto())
+                        .file(leftPhoto())
+                        .file(rightPhoto())
+                        .file(rearPhoto()))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.title").value("Datos no válidos"))
                 .andExpect(jsonPath("$.errors.acceptedLiability").exists());
@@ -171,7 +226,10 @@ class InspectionControllerTest {
         mockMvc.perform(multipart("/api/v1/inspections")
                         .file(data(DATA_WITHOUT_CHECKLIST))
                         .file(odometerPhoto())
-                        .file(exteriorPhoto()))
+                        .file(frontPhoto())
+                        .file(leftPhoto())
+                        .file(rightPhoto())
+                        .file(rearPhoto()))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors.tiresOk").exists())
                 .andExpect(jsonPath("$.errors.lightsOk").exists())
@@ -223,8 +281,20 @@ class InspectionControllerTest {
         return new MockMultipartFile("odometerPhoto", "odo.jpg", "image/jpeg", new byte[]{1, 2, 3});
     }
 
-    private static MockMultipartFile exteriorPhoto() {
-        return new MockMultipartFile("exteriorPhoto", "ext.jpg", "image/jpeg", new byte[]{1, 2, 3});
+    private static MockMultipartFile frontPhoto() {
+        return new MockMultipartFile("frontPhoto", "front.jpg", "image/jpeg", new byte[]{1, 2, 3});
+    }
+
+    private static MockMultipartFile leftPhoto() {
+        return new MockMultipartFile("leftPhoto", "left.jpg", "image/jpeg", new byte[]{1, 2, 3});
+    }
+
+    private static MockMultipartFile rightPhoto() {
+        return new MockMultipartFile("rightPhoto", "right.jpg", "image/jpeg", new byte[]{1, 2, 3});
+    }
+
+    private static MockMultipartFile rearPhoto() {
+        return new MockMultipartFile("rearPhoto", "rear.jpg", "image/jpeg", new byte[]{1, 2, 3});
     }
 
     private static VehicleInspection savedInspection() {

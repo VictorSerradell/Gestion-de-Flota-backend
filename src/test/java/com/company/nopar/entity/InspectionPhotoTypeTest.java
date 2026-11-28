@@ -11,6 +11,10 @@ class InspectionPhotoTypeTest {
         assertThat(InspectionPhotoType.fromSlug("odometer")).contains(InspectionPhotoType.ODOMETER);
         assertThat(InspectionPhotoType.fromSlug("beacon")).contains(InspectionPhotoType.BEACON);
         assertThat(InspectionPhotoType.fromSlug("exterior")).contains(InspectionPhotoType.EXTERIOR);
+        assertThat(InspectionPhotoType.fromSlug("front")).contains(InspectionPhotoType.FRONT);
+        assertThat(InspectionPhotoType.fromSlug("left")).contains(InspectionPhotoType.LEFT);
+        assertThat(InspectionPhotoType.fromSlug("right")).contains(InspectionPhotoType.RIGHT);
+        assertThat(InspectionPhotoType.fromSlug("rear")).contains(InspectionPhotoType.REAR);
     }
 
     @Test
@@ -27,10 +31,18 @@ class InspectionPhotoTypeTest {
         inspection.setOdometerPhotoPath("odo.jpg");
         inspection.setBeaconPhotoPath("beacon.png");
         inspection.setExteriorPhotosPath("ext.jpg");
+        inspection.setExteriorFrontPhotoPath("front.jpg");
+        inspection.setExteriorLeftPhotoPath("left.jpg");
+        inspection.setExteriorRightPhotoPath("right.png");
+        inspection.setExteriorRearPhotoPath("rear.jpg");
 
         assertThat(InspectionPhotoType.ODOMETER.storedNameOf(inspection)).isEqualTo("odo.jpg");
         assertThat(InspectionPhotoType.BEACON.storedNameOf(inspection)).isEqualTo("beacon.png");
         assertThat(InspectionPhotoType.EXTERIOR.storedNameOf(inspection)).isEqualTo("ext.jpg");
+        assertThat(InspectionPhotoType.FRONT.storedNameOf(inspection)).isEqualTo("front.jpg");
+        assertThat(InspectionPhotoType.LEFT.storedNameOf(inspection)).isEqualTo("left.jpg");
+        assertThat(InspectionPhotoType.RIGHT.storedNameOf(inspection)).isEqualTo("right.png");
+        assertThat(InspectionPhotoType.REAR.storedNameOf(inspection)).isEqualTo("rear.jpg");
     }
 
     @Test
@@ -46,5 +58,7 @@ class InspectionPhotoTypeTest {
     void givenInspectionId_whenUrlFor_thenRelativeApiPath() {
         assertThat(InspectionPhotoType.ODOMETER.urlFor(42L)).isEqualTo("/api/v1/inspections/42/photos/odometer");
         assertThat(InspectionPhotoType.EXTERIOR.urlFor(42L)).isEqualTo("/api/v1/inspections/42/photos/exterior");
+        assertThat(InspectionPhotoType.FRONT.urlFor(42L)).isEqualTo("/api/v1/inspections/42/photos/front");
+        assertThat(InspectionPhotoType.REAR.urlFor(42L)).isEqualTo("/api/v1/inspections/42/photos/rear");
     }
 }

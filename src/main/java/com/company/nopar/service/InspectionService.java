@@ -59,7 +59,7 @@ public class InspectionService {
             InspectionCreateRequest request,
             MultipartFile odometerPhoto,
             MultipartFile beaconPhoto,
-            MultipartFile exteriorPhoto,
+            ExteriorPhotos exterior,
             User driver
     ) {
         // 1. Verificar que el vehículo existe y está en servicio (en MAINTENANCE no se admiten partes) y que su
@@ -75,20 +75,23 @@ public class InspectionService {
             throw InvalidKilometersException.lowerThanRegistered(request.kilometers(), vehicle.getCurrentKilometers());
         }
 
-        // 2. Las fotos del cuentakilómetros y del exterior son obligatorias (un fichero vacío cuenta como no enviado)
-        if (odometerPhoto == null || odometerPhoto.isEmpty()) {
-            throw new InvalidFileException("La foto del cuentakilómetros es obligatoria");
-        }
-        if (exteriorPhoto == null || exteriorPhoto.isEmpty()) {
-            throw new InvalidFileException("La foto del exterior de la furgoneta es obligatoria");
-        }
+        // 2. Las fotos del cuentakilómetros y las cuatro del exterior (frontal, lateral izquierdo, lateral derecho y
+        //    trasera) son obligatorias; un fichero vacío cuenta como no enviado
+        requirePhoto(odometerPhoto, "La foto del cuentakilómetros es obligatoria");
+        requirePhoto(exterior == null ? null : exterior.front(), "La foto frontal de la furgoneta es obligatoria");
+        requirePhoto(exterior.left(), "La foto del lateral izquierdo de la furgoneta es obligatoria");
+        requirePhoto(exterior.right(), "La foto del lateral derecho de la furgoneta es obligatoria");
+        requirePhoto(exterior.rear(), "La foto trasera de la furgoneta es obligatoria");
 
         // 3. Guardar los adjuntos. Si algo falla después, o la transacción se revierte, se borran del disco
         List<String> storedFiles = new ArrayList<>();
         deleteStoredFilesUnlessCommitted(storedFiles);
         String odometerPath = store(odometerPhoto, storedFiles);
         String beaconPath = store(beaconPhoto, storedFiles);
-        String exteriorPath = store(exteriorPhoto, storedFiles);
+        String frontPath = store(exterior.front(), storedFiles);
+        String leftPath = store(exterior.left(), storedFiles);
+        String rightPath = store(exterior.right(), storedFiles);
+        String rearPath = store(exterior.rear(), storedFiles);
 
         // 4. Actualizar los kilómetros actuales del vehículo y marcarlo en uso. Un vehículo DAMAGED conserva
         //    su estado: ese cambio lo decide un administrador, no el parte de un conductor
@@ -108,7 +111,10 @@ public class InspectionService {
         inspection.setBeaconV16Present(request.beaconV16Present());
         inspection.setOdometerPhotoPath(odometerPath);
         inspection.setBeaconPhotoPath(beaconPath);
-        inspection.setExteriorPhotosPath(exteriorPath);
+        inspection.setExteriorFrontPhotoPath(frontPath);
+        inspection.setExteriorLeftPhotoPath(leftPath);
+        inspection.setExteriorRightPhotoPath(rightPath);
+        inspection.setExteriorRearPhotoPath(rearPath);
         inspection.setDamagesReported(request.damagesReported());
         inspection.setAcceptedExclusiveUse(request.acceptedExclusiveUse());
         inspection.setAcceptedLiability(request.acceptedLiability());
@@ -117,6 +123,12 @@ public class InspectionService {
         linkToShiftOfTheDay(inspection, driver, vehicle);
 
         return inspectionRepository.save(inspection);
+    }
+
+    private static void requirePhoto(MultipartFile photo, String message) {
+        if (photo == null || photo.isEmpty()) {
+            throw new InvalidFileException(message);
+        }
     }
 
     /**
@@ -243,6 +255,10 @@ public class InspectionService {
         files.addAll(inspectionRepository.findOdometerPhotoFilesBefore(cutoff));
         files.addAll(inspectionRepository.findBeaconPhotoFilesBefore(cutoff));
         files.addAll(inspectionRepository.findExteriorPhotoFilesBefore(cutoff));
+        files.addAll(inspectionRepository.findExteriorFrontPhotoFilesBefore(cutoff));
+        files.addAll(inspectionRepository.findExteriorLeftPhotoFilesBefore(cutoff));
+        files.addAll(inspectionRepository.findExteriorRightPhotoFilesBefore(cutoff));
+        files.addAll(inspectionRepository.findExteriorRearPhotoFilesBefore(cutoff));
         int cleared = inspectionRepository.clearPhotosBefore(cutoff);
         deleteFilesAfterCommit(files);
         return cleared;

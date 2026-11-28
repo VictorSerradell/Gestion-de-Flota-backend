@@ -11,7 +11,9 @@ import java.util.List;
  * ni las rutas de las fotos en el servidor.
  *
  * Las fotos se descargan aparte: cada campo *PhotoUrl es la ruta relativa de la API
- * ({@code /api/v1/inspections/{id}/photos/odometer|beacon|exterior}) o null si el parte no tiene esa foto.
+ * ({@code /api/v1/inspections/{id}/photos/odometer|beacon|front|left|right|rear|exterior}) o null si el parte no tiene esa
+ * foto. Los partes nuevos llevan las cuatro del exterior (front, left, right, rear); los anteriores, una sola
+ * ({@code exteriorPhotoUrl}).
  * Hay que pedirla con la cabecera Authorization, como cualquier otro endpoint.
  *
  * Enlace informativo con el cuadrante: {@code shiftId} es el turno que el conductor tenía ese día al hacer el parte
@@ -40,7 +42,11 @@ public record InspectionResponse(
         Boolean assignedVehicleMatches,
         String odometerPhotoUrl,
         String beaconPhotoUrl,
-        String exteriorPhotoUrl
+        String exteriorPhotoUrl,
+        String frontPhotoUrl,
+        String leftPhotoUrl,
+        String rightPhotoUrl,
+        String rearPhotoUrl
 ) {
 
     public static InspectionResponse from(VehicleInspection inspection) {
@@ -70,7 +76,11 @@ public record InspectionResponse(
                 inspection.getShiftId() != null ? inspection.getMatchesAssignedVehicle() : null,
                 photoUrl(inspection, InspectionPhotoType.ODOMETER),
                 photoUrl(inspection, InspectionPhotoType.BEACON),
-                photoUrl(inspection, InspectionPhotoType.EXTERIOR)
+                photoUrl(inspection, InspectionPhotoType.EXTERIOR),
+                photoUrl(inspection, InspectionPhotoType.FRONT),
+                photoUrl(inspection, InspectionPhotoType.LEFT),
+                photoUrl(inspection, InspectionPhotoType.RIGHT),
+                photoUrl(inspection, InspectionPhotoType.REAR)
         );
     }
 

@@ -12,7 +12,12 @@ public enum InspectionPhotoType {
 
     ODOMETER("odometer", VehicleInspection::getOdometerPhotoPath),
     BEACON("beacon", VehicleInspection::getBeaconPhotoPath),
-    EXTERIOR("exterior", VehicleInspection::getExteriorPhotosPath);
+    /** La foto exterior única de los partes anteriores a las cuatro del exterior. Los partes nuevos no la llevan. */
+    EXTERIOR("exterior", VehicleInspection::getExteriorPhotosPath),
+    FRONT("front", VehicleInspection::getExteriorFrontPhotoPath),
+    LEFT("left", VehicleInspection::getExteriorLeftPhotoPath),
+    RIGHT("right", VehicleInspection::getExteriorRightPhotoPath),
+    REAR("rear", VehicleInspection::getExteriorRearPhotoPath);
 
     private final String slug;
     private final Function<VehicleInspection, String> storedName;
@@ -37,7 +42,7 @@ public enum InspectionPhotoType {
         return "/api/v1/inspections/" + inspectionId + "/photos/" + slug;
     }
 
-    /** Busca el tipo por el nombre que lleva la URL ("odometer", "beacon" o "exterior", en minúsculas). */
+    /** Busca el tipo por el nombre que lleva la URL (en minúsculas: "odometer", "beacon", "front", "left", "right", "rear" o "exterior"). */
     public static Optional<InspectionPhotoType> fromSlug(String slug) {
         return Arrays.stream(values()).filter(type -> type.slug.equals(slug)).findFirst();
     }

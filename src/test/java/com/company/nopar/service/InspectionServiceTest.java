@@ -66,7 +66,8 @@ class InspectionServiceTest {
 
     private final MockMultipartFile odometer = photo("odometerPhoto");
     private final MockMultipartFile beacon = photo("beaconPhoto");
-    private final MockMultipartFile exterior = photo("exteriorPhoto");
+    private final ExteriorPhotos exterior = new ExteriorPhotos(
+            photo("frontPhoto"), photo("leftPhoto"), photo("rightPhoto"), photo("rearPhoto"));
     private final User driver = new User();
 
     @BeforeEach
@@ -135,14 +136,21 @@ class InspectionServiceTest {
         when(vehicleRepository.findById(5L)).thenReturn(Optional.of(vehicle));
         when(fileStorageService.storeFile(odometer)).thenReturn("odo.jpg");
         when(fileStorageService.storeFile(beacon)).thenReturn("beacon.jpg");
-        when(fileStorageService.storeFile(exterior)).thenReturn("exterior.jpg");
+        when(fileStorageService.storeFile(exterior.front())).thenReturn("front.jpg");
+        when(fileStorageService.storeFile(exterior.left())).thenReturn("left.jpg");
+        when(fileStorageService.storeFile(exterior.right())).thenReturn("right.jpg");
+        when(fileStorageService.storeFile(exterior.rear())).thenReturn("rear.jpg");
         when(inspectionRepository.save(any(VehicleInspection.class))).thenAnswer(call -> call.getArgument(0));
 
         VehicleInspection result = inspectionService.createInspection(request(5L), odometer, beacon, exterior, driver);
 
         assertThat(result.getOdometerPhotoPath()).isEqualTo("odo.jpg");
         assertThat(result.getBeaconPhotoPath()).isEqualTo("beacon.jpg");
-        assertThat(result.getExteriorPhotosPath()).isEqualTo("exterior.jpg");
+        assertThat(result.getExteriorFrontPhotoPath()).isEqualTo("front.jpg");
+        assertThat(result.getExteriorLeftPhotoPath()).isEqualTo("left.jpg");
+        assertThat(result.getExteriorRightPhotoPath()).isEqualTo("right.jpg");
+        assertThat(result.getExteriorRearPhotoPath()).isEqualTo("rear.jpg");
+        assertThat(result.getExteriorPhotosPath()).isNull(); // la foto exterior única es de los partes antiguos
         assertThat(result.getDriver()).isSameAs(driver);
         assertThat(result.getKilometers()).isEqualTo(20000);
         verify(vehicleRepository).save(vehicle);
@@ -286,25 +294,41 @@ class InspectionServiceTest {
     }
 
     @Test
-    void givenNoExteriorPhoto_whenCreateInspection_thenInvalidFileAndNothingStored() {
+    void givenNoExteriorPhotos_whenCreateInspection_thenInvalidFileAndNothingStored() {
         when(vehicleRepository.findById(5L)).thenReturn(Optional.of(vehicle()));
 
         assertThatThrownBy(() -> inspectionService.createInspection(request(5L), odometer, beacon, null, driver))
                 .isInstanceOf(InvalidFileException.class)
-                .hasMessageContaining("exterior");
+                .hasMessageContaining("frontal");
 
         verifyNoInteractions(fileStorageService);
         verify(inspectionRepository, never()).save(any());
     }
 
     @Test
-    void givenEmptyExteriorPhoto_whenCreateInspection_thenInvalidFileAndNothingStored() {
+    void givenAnyOfTheFourExteriorPhotosMissingOrEmpty_whenCreateInspection_thenInvalidFileNamingItAndNothingStored() {
         when(vehicleRepository.findById(5L)).thenReturn(Optional.of(vehicle()));
-        MockMultipartFile emptyExterior = new MockMultipartFile("exteriorPhoto", "ext.jpg", "image/jpeg", new byte[0]);
+        MockMultipartFile empty = new MockMultipartFile("photo", "x.jpg", "image/jpeg", new byte[0]);
+        MockMultipartFile ok = photo("ok");
 
-        assertThatThrownBy(() -> inspectionService.createInspection(request(5L), odometer, beacon, emptyExterior, driver))
-                .isInstanceOf(InvalidFileException.class)
-                .hasMessageContaining("exterior");
+        // (qué foto falta, o viene vacía, y qué dice el error): las cuatro son obligatorias
+        record Case(ExteriorPhotos photos, String named) { }
+        List<Case> cases = List.of(
+                new Case(new ExteriorPhotos(null, ok, ok, ok), "frontal"),
+                new Case(new ExteriorPhotos(empty, ok, ok, ok), "frontal"),
+                new Case(new ExteriorPhotos(ok, null, ok, ok), "lateral izquierdo"),
+                new Case(new ExteriorPhotos(ok, empty, ok, ok), "lateral izquierdo"),
+                new Case(new ExteriorPhotos(ok, ok, null, ok), "lateral derecho"),
+                new Case(new ExteriorPhotos(ok, ok, empty, ok), "lateral derecho"),
+                new Case(new ExteriorPhotos(ok, ok, ok, null), "trasera"),
+                new Case(new ExteriorPhotos(ok, ok, ok, empty), "trasera"));
+
+        for (Case missing : cases) {
+            assertThatThrownBy(() -> inspectionService.createInspection(request(5L), odometer, beacon, missing.photos(), driver))
+                    .as(missing.named())
+                    .isInstanceOf(InvalidFileException.class)
+                    .hasMessageContaining(missing.named());
+        }
 
         verifyNoInteractions(fileStorageService);
         verify(inspectionRepository, never()).save(any());
@@ -321,6 +345,24 @@ class InspectionServiceTest {
 
         finishTransaction(TransactionSynchronization.STATUS_ROLLED_BACK);
         verify(fileStorageService).delete("odo.jpg");
+        verify(inspectionRepository, never()).save(any());
+    }
+
+    @Test
+    void givenASidePhotoIsRejected_whenCreateInspection_thenThePhotosAlreadyStoredAreDeletedOnRollback() {
+        when(vehicleRepository.findById(5L)).thenReturn(Optional.of(vehicle()));
+        when(fileStorageService.storeFile(odometer)).thenReturn("odo.jpg");
+        when(fileStorageService.storeFile(beacon)).thenReturn("beacon.jpg");
+        when(fileStorageService.storeFile(exterior.front())).thenReturn("front.jpg");
+        when(fileStorageService.storeFile(exterior.left())).thenThrow(new InvalidFileException("Formato de archivo no permitido"));
+
+        assertThatThrownBy(() -> inspectionService.createInspection(request(5L), odometer, beacon, exterior, driver))
+                .isInstanceOf(InvalidFileException.class);
+
+        finishTransaction(TransactionSynchronization.STATUS_ROLLED_BACK);
+        verify(fileStorageService).delete("odo.jpg");
+        verify(fileStorageService).delete("beacon.jpg");
+        verify(fileStorageService).delete("front.jpg");
         verify(inspectionRepository, never()).save(any());
     }
 
@@ -498,6 +540,10 @@ class InspectionServiceTest {
         when(inspectionRepository.findOdometerPhotoFilesBefore(cutoff)).thenReturn(List.of("odo1.jpg", "odo2.jpg"));
         when(inspectionRepository.findBeaconPhotoFilesBefore(cutoff)).thenReturn(List.of("beacon1.png"));
         when(inspectionRepository.findExteriorPhotoFilesBefore(cutoff)).thenReturn(List.of("ext1.jpg", "ext2.jpg"));
+        when(inspectionRepository.findExteriorFrontPhotoFilesBefore(cutoff)).thenReturn(List.of("front1.jpg"));
+        when(inspectionRepository.findExteriorLeftPhotoFilesBefore(cutoff)).thenReturn(List.of("left1.jpg"));
+        when(inspectionRepository.findExteriorRightPhotoFilesBefore(cutoff)).thenReturn(List.of("right1.png"));
+        when(inspectionRepository.findExteriorRearPhotoFilesBefore(cutoff)).thenReturn(List.of("rear1.jpg"));
         when(inspectionRepository.clearPhotosBefore(cutoff)).thenReturn(2);
 
         assertThat(inspectionService.deletePhotosBefore(cutoff)).isEqualTo(2);
@@ -510,6 +556,10 @@ class InspectionServiceTest {
         verify(fileStorageService).delete("beacon1.png");
         verify(fileStorageService).delete("ext1.jpg");
         verify(fileStorageService).delete("ext2.jpg");
+        verify(fileStorageService).delete("front1.jpg");
+        verify(fileStorageService).delete("left1.jpg");
+        verify(fileStorageService).delete("right1.png");
+        verify(fileStorageService).delete("rear1.jpg");
     }
 
     @Test
