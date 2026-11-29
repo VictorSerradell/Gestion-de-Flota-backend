@@ -81,6 +81,11 @@ public interface VehicleInspectionRepository extends JpaRepository<VehicleInspec
             + "where i.inspectionDate < :cutoff and i.exteriorRearPhotoPath is not null")
     List<String> findExteriorRearPhotoFilesBefore(@Param("cutoff") LocalDateTime cutoff);
 
+    /** Los ficheros de la foto del cuentakilómetros de la vuelta a base de los partes anteriores a una fecha. */
+    @Query("select i.returnOdometerPhotoPath from VehicleInspection i "
+            + "where i.inspectionDate < :cutoff and i.returnOdometerPhotoPath is not null")
+    List<String> findReturnOdometerPhotoFilesBefore(@Param("cutoff") LocalDateTime cutoff);
+
     /**
      * Quita las fotos de los partes anteriores a una fecha. El parte y el resto de sus datos se conservan. Devuelve
      * cuántos partes tenían alguna foto.
@@ -89,10 +94,11 @@ public interface VehicleInspectionRepository extends JpaRepository<VehicleInspec
     @Query("update VehicleInspection i "
             + "set i.odometerPhotoPath = null, i.beaconPhotoPath = null, i.exteriorPhotosPath = null, "
             + "i.exteriorFrontPhotoPath = null, i.exteriorLeftPhotoPath = null, "
-            + "i.exteriorRightPhotoPath = null, i.exteriorRearPhotoPath = null "
+            + "i.exteriorRightPhotoPath = null, i.exteriorRearPhotoPath = null, i.returnOdometerPhotoPath = null "
             + "where i.inspectionDate < :cutoff "
             + "and (i.odometerPhotoPath is not null or i.beaconPhotoPath is not null or i.exteriorPhotosPath is not null "
             + "or i.exteriorFrontPhotoPath is not null or i.exteriorLeftPhotoPath is not null "
-            + "or i.exteriorRightPhotoPath is not null or i.exteriorRearPhotoPath is not null)")
+            + "or i.exteriorRightPhotoPath is not null or i.exteriorRearPhotoPath is not null "
+            + "or i.returnOdometerPhotoPath is not null)")
     int clearPhotosBefore(@Param("cutoff") LocalDateTime cutoff);
 }

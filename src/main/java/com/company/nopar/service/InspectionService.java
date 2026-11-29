@@ -259,6 +259,7 @@ public class InspectionService {
         files.addAll(inspectionRepository.findExteriorLeftPhotoFilesBefore(cutoff));
         files.addAll(inspectionRepository.findExteriorRightPhotoFilesBefore(cutoff));
         files.addAll(inspectionRepository.findExteriorRearPhotoFilesBefore(cutoff));
+        files.addAll(inspectionRepository.findReturnOdometerPhotoFilesBefore(cutoff));
         int cleared = inspectionRepository.clearPhotosBefore(cutoff);
         deleteFilesAfterCommit(files);
         return cleared;

@@ -11,9 +11,13 @@ import java.util.List;
  * ni las rutas de las fotos en el servidor.
  *
  * Las fotos se descargan aparte: cada campo *PhotoUrl es la ruta relativa de la API
- * ({@code /api/v1/inspections/{id}/photos/odometer|beacon|front|left|right|rear|exterior}) o null si el parte no tiene esa
- * foto. Los partes nuevos llevan las cuatro del exterior (front, left, right, rear); los anteriores, una sola
- * ({@code exteriorPhotoUrl}).
+ * ({@code /api/v1/inspections/{id}/photos/odometer|beacon|front|left|right|rear|return-odometer|exterior}) o null si el
+ * parte no tiene esa foto. Los partes nuevos llevan las cuatro del exterior (front, left, right, rear); los anteriores,
+ * una sola ({@code exteriorPhotoUrl}).
+ *
+ * La vuelta a base cierra el parte: {@code returnedAt}, {@code returnKilometers} y {@code returnOdometerPhotoUrl} son
+ * la hora, los kilómetros finales y la foto del cuentakilómetros de la devolución. Son null mientras la furgoneta no se
+ * haya devuelto (y en los partes anteriores a esa foto).
  * Hay que pedirla con la cabecera Authorization, como cualquier otro endpoint.
  *
  * Enlace informativo con el cuadrante: {@code shiftId} es el turno que el conductor tenía ese día al hacer el parte
@@ -46,7 +50,10 @@ public record InspectionResponse(
         String frontPhotoUrl,
         String leftPhotoUrl,
         String rightPhotoUrl,
-        String rearPhotoUrl
+        String rearPhotoUrl,
+        LocalDateTime returnedAt,
+        Integer returnKilometers,
+        String returnOdometerPhotoUrl
 ) {
 
     public static InspectionResponse from(VehicleInspection inspection) {
@@ -80,7 +87,10 @@ public record InspectionResponse(
                 photoUrl(inspection, InspectionPhotoType.FRONT),
                 photoUrl(inspection, InspectionPhotoType.LEFT),
                 photoUrl(inspection, InspectionPhotoType.RIGHT),
-                photoUrl(inspection, InspectionPhotoType.REAR)
+                photoUrl(inspection, InspectionPhotoType.REAR),
+                inspection.getReturnedAt(),
+                inspection.getReturnKilometers(),
+                photoUrl(inspection, InspectionPhotoType.RETURN_ODOMETER)
         );
     }
 

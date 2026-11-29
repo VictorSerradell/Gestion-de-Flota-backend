@@ -94,16 +94,17 @@ public class ApiExceptionHandler {
         return problem(HttpStatus.BAD_REQUEST, "Datos no válidos", "Falta el parámetro '" + ex.getParameterName() + "'");
     }
 
-    /** Falta una parte de un multipart (p. ej. una de las fotos del parte): casi siempre, una app sin actualizar. */
+    /** Falta una parte de un multipart (p. ej. una de las fotos del parte o de la devolución): casi siempre, una app sin actualizar. */
     @ExceptionHandler(MissingServletRequestPartException.class)
     public ProblemDetail handleMissingPart(MissingServletRequestPartException ex) {
         return problem(HttpStatus.BAD_REQUEST, "Datos no válidos",
-                "Falta la parte '" + ex.getRequestPartName() + "' de la petición. Si es un parte de vehículo, actualiza la app: ahora lleva las cuatro fotos del exterior");
+                "Falta la parte '" + ex.getRequestPartName() + "' de la petición. Si es un parte de vehículo o su devolución, "
+                        + "actualiza la app: el parte lleva las cuatro fotos del exterior y la devolución, la del cuentakilómetros");
     }
 
     /**
-     * Un fichero (o la petición entera) supera el máximo de application.yaml: 10 MB por foto. La app ya descarta antes
-     * las fotos que se pasan y reduce las que sube, así que esto solo salta con un cliente que no lo hace.
+     * Un fichero (o la petición entera) supera el máximo de application.yaml: 10 MB por foto. La app reduce cada foto
+     * antes de subirla (unos 0,4 MB), así que esto solo salta con un cliente que no lo hace.
      */
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     public ProblemDetail handleUploadTooLarge(MaxUploadSizeExceededException ex) {

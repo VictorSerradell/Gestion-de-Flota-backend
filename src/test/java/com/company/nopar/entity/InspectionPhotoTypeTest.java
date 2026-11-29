@@ -15,6 +15,7 @@ class InspectionPhotoTypeTest {
         assertThat(InspectionPhotoType.fromSlug("left")).contains(InspectionPhotoType.LEFT);
         assertThat(InspectionPhotoType.fromSlug("right")).contains(InspectionPhotoType.RIGHT);
         assertThat(InspectionPhotoType.fromSlug("rear")).contains(InspectionPhotoType.REAR);
+        assertThat(InspectionPhotoType.fromSlug("return-odometer")).contains(InspectionPhotoType.RETURN_ODOMETER);
     }
 
     @Test
@@ -35,6 +36,7 @@ class InspectionPhotoTypeTest {
         inspection.setExteriorLeftPhotoPath("left.jpg");
         inspection.setExteriorRightPhotoPath("right.png");
         inspection.setExteriorRearPhotoPath("rear.jpg");
+        inspection.setReturnOdometerPhotoPath("vuelta.jpg");
 
         assertThat(InspectionPhotoType.ODOMETER.storedNameOf(inspection)).isEqualTo("odo.jpg");
         assertThat(InspectionPhotoType.BEACON.storedNameOf(inspection)).isEqualTo("beacon.png");
@@ -43,6 +45,7 @@ class InspectionPhotoTypeTest {
         assertThat(InspectionPhotoType.LEFT.storedNameOf(inspection)).isEqualTo("left.jpg");
         assertThat(InspectionPhotoType.RIGHT.storedNameOf(inspection)).isEqualTo("right.png");
         assertThat(InspectionPhotoType.REAR.storedNameOf(inspection)).isEqualTo("rear.jpg");
+        assertThat(InspectionPhotoType.RETURN_ODOMETER.storedNameOf(inspection)).isEqualTo("vuelta.jpg");
     }
 
     @Test
@@ -58,6 +61,7 @@ class InspectionPhotoTypeTest {
     void givenInspectionId_whenUrlFor_thenRelativeApiPath() {
         assertThat(InspectionPhotoType.ODOMETER.urlFor(42L)).isEqualTo("/api/v1/inspections/42/photos/odometer");
         assertThat(InspectionPhotoType.EXTERIOR.urlFor(42L)).isEqualTo("/api/v1/inspections/42/photos/exterior");
+        assertThat(InspectionPhotoType.RETURN_ODOMETER.urlFor(42L)).isEqualTo("/api/v1/inspections/42/photos/return-odometer");
         assertThat(InspectionPhotoType.FRONT.urlFor(42L)).isEqualTo("/api/v1/inspections/42/photos/front");
         assertThat(InspectionPhotoType.REAR.urlFor(42L)).isEqualTo("/api/v1/inspections/42/photos/rear");
     }

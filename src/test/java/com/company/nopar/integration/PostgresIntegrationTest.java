@@ -46,6 +46,7 @@ import com.company.nopar.service.AnnouncementService;
 import com.company.nopar.service.DeviceService;
 import com.company.nopar.service.ExteriorPhotos;
 import com.company.nopar.service.FileStorageService;
+import com.company.nopar.support.TestImages;
 import com.company.nopar.service.InspectionService;
 import com.company.nopar.service.RefreshTokenService;
 import com.company.nopar.service.ShiftService;
@@ -126,7 +127,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * Prueba de integración contra un PostgreSQL real levantado con Testcontainers (hace falta Docker en marcha).
  *
  * Lo que no pueden comprobar los tests con mocks:
- * - que Flyway construye el esquema completo (de V1 a V15) sobre una base de datos vacía y que Hibernate
+ * - que Flyway construye el esquema completo (de V1 a V16) sobre una base de datos vacía y que Hibernate
  *   (ddl-auto: validate) acepta ese esquema: si un nombre de columna no coincide, el contexto ni arranca;
  * - que los listados paginados se convierten a respuestas FUERA de la transacción, como hace el controlador con
  *   open-in-view desactivado, sin LazyInitializationException y sin una consulta extra por inspección (N+1);
@@ -154,9 +155,11 @@ class PostgresIntegrationTest {
     @Container
     static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:17-alpine");
 
-    /** Cabecera JPEG válida: el servicio decide el tipo de fichero por su contenido, no por el nombre. */
-    private static final byte[] JPEG = {
-            (byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 0, 16, 'J', 'F', 'I', 'F', 0, 1, 1, 0, 0, 1};
+    /**
+     * Un JPEG de verdad: el servicio decide el tipo de fichero por su contenido y decodifica y recodifica la imagen,
+     * así que lo que se descarga es una imagen del mismo tamaño, no los mismos bytes.
+     */
+    private static final byte[] JPEG = TestImages.jpeg();
 
     /** Carpeta temporal para las fotos: los tests no tocan uploads/inspections. */
     private static final Path UPLOADS = createUploadsDir();
@@ -283,7 +286,7 @@ class PostgresIntegrationTest {
         List<String> uniques = jdbc.queryForList(
                 "select conname from pg_constraint where contype = 'u'", String.class);
 
-        assertThat(applied).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15");
+        assertThat(applied).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16");
         assertThat(indexes).contains(
                 "idx_vehicle_inspections_vehicle_date",
                 "idx_vehicle_inspections_driver_date",
@@ -548,7 +551,8 @@ class PostgresIntegrationTest {
         report(van, driver, 1100, null);
         assertThat(statusOf(van)).isEqualTo(Vehicle.VehicleStatus.IN_USE);
 
-        VehicleReturn saved = vehicleReturnService.returnVehicle(van.getId(), new VehicleReturnRequest(1180, null), driver);
+        VehicleReturn saved = vehicleReturnService.returnVehicle(
+                van.getId(), new VehicleReturnRequest(1180, null), odometerPhoto(), driver);
         VehicleReturnResponse response = VehicleReturnResponse.from(saved); // fuera de la transacción
 
         assertThat(response.vehicleLicensePlate()).isEqualTo("1111AAA");
@@ -559,9 +563,16 @@ class PostgresIntegrationTest {
         assertThat(after.getCurrentKilometers()).isEqualTo(1180);
         assertThat(vehicleReturnRepository.count()).isEqualTo(1);
 
+        // La devolución cierra el parte: hora, kilómetros finales y la foto del cuentakilómetros, guardada en disco
+        VehicleInspection closed = inspectionRepository.findAll().get(0);
+        assertThat(closed.getReturnKilometers()).isEqualTo(1180);
+        assertThat(closed.getReturnedAt()).isNotNull();
+        assertThat(closed.getReturnOdometerPhotoPath()).isNotNull().endsWith(".jpg");
+        assertThat(Files.exists(UPLOADS.resolve(closed.getReturnOdometerPhotoPath()))).isTrue();
+
         // Devolverlo otra vez (p. ej. un doble toque en el móvil) no crea una segunda devolución
         assertThatThrownBy(() -> vehicleReturnService.returnVehicle(
-                van.getId(), new VehicleReturnRequest(1180, null), driver))
+                van.getId(), new VehicleReturnRequest(1180, null), odometerPhoto(), driver))
                 .isInstanceOf(InvalidStateException.class);
         assertThat(vehicleReturnRepository.count()).isEqualTo(1);
     }
@@ -572,7 +583,7 @@ class PostgresIntegrationTest {
         Vehicle van = saveVehicle("1111AAA", 1000);
         report(van, driver, 1100, null);
 
-        vehicleReturnService.returnVehicle(van.getId(), new VehicleReturnRequest(1150, "Espejo roto"), driver);
+        vehicleReturnService.returnVehicle(van.getId(), new VehicleReturnRequest(1150, "Espejo roto"), odometerPhoto(), driver);
 
         assertThat(statusOf(van)).isEqualTo(Vehicle.VehicleStatus.MAINTENANCE);
         assertThat(vehicleReturnRepository.findAll())
@@ -589,12 +600,12 @@ class PostgresIntegrationTest {
         report(van, driver, 1100, null);
         VehicleReturnRequest request = new VehicleReturnRequest(1150, null);
 
-        assertThatThrownBy(() -> vehicleReturnService.returnVehicle(van.getId(), request, other))
+        assertThatThrownBy(() -> vehicleReturnService.returnVehicle(van.getId(), request, odometerPhoto(), other))
                 .isInstanceOf(AccessDeniedException.class);
         assertThat(vehicleReturnRepository.count()).isZero();
         assertThat(statusOf(van)).isEqualTo(Vehicle.VehicleStatus.IN_USE);
 
-        vehicleReturnService.returnVehicle(van.getId(), request, admin);
+        vehicleReturnService.returnVehicle(van.getId(), request, odometerPhoto(), admin);
 
         assertThat(vehicleReturnRepository.count()).isEqualTo(1);
         assertThat(statusOf(van)).isEqualTo(Vehicle.VehicleStatus.AVAILABLE);
@@ -604,29 +615,67 @@ class PostgresIntegrationTest {
     void returnOverHttpIsCreatedForTheDriverAndRejectedForOthers() throws Exception {
         User driver = saveUser("driver1", User.Role.DRIVER);
         User other = saveUser("driver2", User.Role.DRIVER);
+        User manager = saveUser("manager1", User.Role.MANAGER);
+        User admin = saveUser("admin1", User.Role.ADMIN);
         Vehicle van = saveVehicle("1111AAA", 1000);
-        report(van, driver, 1100, null);
-        String body = "{\"kilometers\": 1180}";
+        VehicleInspection report = report(van, driver, 1100, null);
+        String returnUrl = "/api/v1/fleet/vehicles/{id}/return";
+        MockMultipartFile data = new MockMultipartFile("data", "", MediaType.APPLICATION_JSON_VALUE,
+                "{\"kilometers\": 1180}".getBytes(StandardCharsets.UTF_8));
 
-        mockMvc.perform(post("/api/v1/fleet/vehicles/{id}/return", van.getId())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(body))
+        mockMvc.perform(multipart(returnUrl, van.getId()).file(data).file(odometerPhoto()))
                 .andExpect(status().isUnauthorized());
 
-        mockMvc.perform(post("/api/v1/fleet/vehicles/{id}/return", van.getId())
-                        .with(user(other))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(body))
+        mockMvc.perform(multipart(returnUrl, van.getId()).file(data).file(odometerPhoto()).with(user(other)))
                 .andExpect(status().isForbidden());
 
-        mockMvc.perform(post("/api/v1/fleet/vehicles/{id}/return", van.getId())
+        // Un encargado no devuelve furgonetas
+        mockMvc.perform(multipart(returnUrl, van.getId()).file(data).file(odometerPhoto()).with(user(manager)))
+                .andExpect(status().isForbidden());
+
+        // La app anterior mandaba JSON sin foto: se le dice que se actualice
+        mockMvc.perform(post(returnUrl, van.getId())
                         .with(user(driver))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(body))
+                        .content("{\"kilometers\": 1180}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("actualiza la app")));
+
+        // Sin la foto, o con un archivo que no es una imagen: 400 y la furgoneta sigue en uso
+        mockMvc.perform(multipart(returnUrl, van.getId()).file(data).with(user(driver)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("odometerPhoto")));
+        mockMvc.perform(multipart(returnUrl, van.getId()).file(data)
+                        .file(new MockMultipartFile("odometerPhoto", "vuelta.jpg", "image/jpeg", new byte[]{1, 2, 3}))
+                        .with(user(driver)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.title").value("Archivo no válido"));
+        assertThat(statusOf(van)).isEqualTo(Vehicle.VehicleStatus.IN_USE);
+        assertThat(vehicleReturnRepository.count()).isZero();
+
+        mockMvc.perform(multipart(returnUrl, van.getId()).file(data).file(odometerPhoto()).with(user(driver)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.vehicleLicensePlate").value("1111AAA"))
                 .andExpect(jsonPath("$.returnedByUsername").value("driver1"))
                 .andExpect(jsonPath("$.vehicleStatus").value("AVAILABLE"));
+
+        // La foto del cuentakilómetros de la vuelta la ven el conductor del parte, los encargados y los administradores
+        String photoUrl = "/api/v1/inspections/" + report.getId() + "/photos/return-odometer";
+        for (User allowed : List.of(driver, manager, admin)) {
+            mockMvc.perform(get(photoUrl).with(user(allowed)))
+                    .andExpect(status().isOk())
+                    .andExpect(content().contentType(MediaType.IMAGE_JPEG))
+                    .andExpect(TestImages.isTheSameImageAs(JPEG));
+        }
+        mockMvc.perform(get(photoUrl).with(user(other))).andExpect(status().isForbidden());
+
+        // Y el listado de partes que usa la web trae la vuelta: hora, kilómetros finales y la ruta de la foto
+        mockMvc.perform(get("/api/v1/dispatch/inspections").with(user(manager)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].kilometers").value(1100))
+                .andExpect(jsonPath("$.content[0].returnKilometers").value(1180))
+                .andExpect(jsonPath("$.content[0].returnedAt").exists())
+                .andExpect(jsonPath("$.content[0].returnOdometerPhotoUrl").value(photoUrl));
     }
 
     @Test
@@ -679,7 +728,7 @@ class PostgresIntegrationTest {
             mockMvc.perform(get(odometerUrl).with(user(allowed)))
                     .andExpect(status().isOk())
                     .andExpect(content().contentType(MediaType.IMAGE_JPEG))
-                    .andExpect(content().bytes(JPEG))
+                    .andExpect(TestImages.isTheSameImageAs(JPEG))
                     .andExpect(header().string("Cache-Control", "max-age=3600, private"));
         }
 
@@ -689,7 +738,7 @@ class PostgresIntegrationTest {
                 mockMvc.perform(get(base + side).with(user(allowed)))
                         .andExpect(status().isOk())
                         .andExpect(content().contentType(MediaType.IMAGE_JPEG))
-                        .andExpect(content().bytes(JPEG));
+                        .andExpect(TestImages.isTheSameImageAs(JPEG));
             }
             mockMvc.perform(get(base + side).with(user(other))).andExpect(status().isForbidden());
         }
@@ -1864,7 +1913,7 @@ class PostgresIntegrationTest {
             mockMvc.perform(get(photoUrl, id1, withPhoto).with(user(allowed)))
                     .andExpect(status().isOk())
                     .andExpect(content().contentType(MediaType.IMAGE_JPEG))
-                    .andExpect(content().bytes(JPEG))
+                    .andExpect(TestImages.isTheSameImageAs(JPEG))
                     .andExpect(header().string("Cache-Control", "max-age=3600, private"));
         }
         mockMvc.perform(get(photoUrl, id1, withPhoto).with(user(cris))).andExpect(status().isForbidden());
@@ -2004,7 +2053,10 @@ class PostgresIntegrationTest {
     void theNightlyPhotoRetentionRemovesTheOldPhotosButKeepsTheInspectionsAndTheRecentPhotos() throws Exception {
         User admin = saveUser("admin1", User.Role.ADMIN);
         User driver = saveUser("ana", User.Role.DRIVER);
-        VehicleInspection old = report(saveVehicle("1111AAA", 1000), driver, 1100, "Golpe en el paragolpes");
+        Vehicle oldVan = saveVehicle("1111AAA", 1000);
+        VehicleInspection old = report(oldVan, driver, 1100, "Golpe en el paragolpes");
+        // La vuelta a base añade al parte la foto del cuentakilómetros final: también se retira; los km finales se conservan
+        vehicleReturnService.returnVehicle(oldVan.getId(), new VehicleReturnRequest(1150, null), odometerPhoto(), driver);
         VehicleInspection limit = report(saveVehicle("2222BBB", 2000), driver, 2100, null);
         VehicleInspection recent = report(saveVehicle("3333CCC", 3000), driver, 3100, null);
 
@@ -2016,6 +2068,7 @@ class PostgresIntegrationTest {
         setInspectionDate(jdbc, recent, today.minusDays(1).atTime(9, 0));
         VehicleInspection oldBefore = inspectionRepository.findById(old.getId()).orElseThrow();
         String oldOdometer = oldBefore.getOdometerPhotoPath();
+        String oldReturnPhoto = oldBefore.getReturnOdometerPhotoPath();
         List<String> oldExterior = List.of(
                 oldBefore.getExteriorFrontPhotoPath(), oldBefore.getExteriorLeftPhotoPath(),
                 oldBefore.getExteriorRightPhotoPath(), oldBefore.getExteriorRearPhotoPath());
@@ -2027,6 +2080,7 @@ class PostgresIntegrationTest {
         String limitOdometer = inspectionRepository.findById(limit.getId()).orElseThrow().getOdometerPhotoPath();
         String recentExterior = inspectionRepository.findById(recent.getId()).orElseThrow().getExteriorFrontPhotoPath();
         assertThat(oldOdometer).isNotNull();
+        assertThat(oldReturnPhoto).isNotNull();
         assertThat(oldExterior).doesNotContainNull().hasSize(4);
 
         inspectionPhotoRetention.deleteOldPhotos();
@@ -2040,10 +2094,14 @@ class PostgresIntegrationTest {
         assertThat(oldAfter.getExteriorLeftPhotoPath()).isNull();
         assertThat(oldAfter.getExteriorRightPhotoPath()).isNull();
         assertThat(oldAfter.getExteriorRearPhotoPath()).isNull();
+        assertThat(oldAfter.getReturnOdometerPhotoPath()).isNull();
+        assertThat(oldAfter.getReturnKilometers()).isEqualTo(1150);
+        assertThat(oldAfter.getReturnedAt()).isNotNull();
         assertThat(oldAfter.getDamagesReported()).isEqualTo("Golpe en el paragolpes");
         assertThat(oldAfter.getStatus()).isEqualTo(VehicleInspection.InspectionStatus.SUBMITTED);
         assertThat(oldAfter.getKilometers()).isEqualTo(1100);
         assertThat(Files.exists(UPLOADS.resolve(oldOdometer))).isFalse();
+        assertThat(Files.exists(UPLOADS.resolve(oldReturnPhoto))).isFalse();
         oldExterior.forEach(file -> assertThat(Files.exists(UPLOADS.resolve(file))).isFalse());
         assertThat(Files.exists(legacyExterior)).isFalse();
 
@@ -2053,6 +2111,7 @@ class PostgresIntegrationTest {
         assertThat(response.exteriorPhotoUrl()).isNull();
         assertThat(response.frontPhotoUrl()).isNull();
         assertThat(response.rearPhotoUrl()).isNull();
+        assertThat(response.returnOdometerPhotoUrl()).isNull();
         mockMvc.perform(get("/api/v1/inspections/{id}/photos/odometer", old.getId()).with(user(admin)))
                 .andExpect(status().isNotFound());
         mockMvc.perform(get("/api/v1/inspections/{id}/photos/front", old.getId()).with(user(admin)))

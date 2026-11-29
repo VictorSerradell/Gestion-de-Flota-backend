@@ -90,6 +90,7 @@ class InspectionResponseTest {
         inspection.setExteriorLeftPhotoPath("22bb-izquierda.jpg");
         inspection.setExteriorRightPhotoPath("33cc-derecha.jpg");
         inspection.setExteriorRearPhotoPath("44dd-trasera.jpg");
+        inspection.setReturnOdometerPhotoPath("55ee-vuelta.jpg");
 
         InspectionResponse response = InspectionResponse.from(inspection);
 
@@ -100,6 +101,7 @@ class InspectionResponseTest {
         assertThat(response.leftPhotoUrl()).isEqualTo("/api/v1/inspections/1/photos/left");
         assertThat(response.rightPhotoUrl()).isEqualTo("/api/v1/inspections/1/photos/right");
         assertThat(response.rearPhotoUrl()).isEqualTo("/api/v1/inspections/1/photos/rear");
+        assertThat(response.returnOdometerPhotoUrl()).isEqualTo("/api/v1/inspections/1/photos/return-odometer");
         assertThat(response.toString())
                 .doesNotContain("odometro.jpg")
                 .doesNotContain("baliza.png")
@@ -107,7 +109,8 @@ class InspectionResponseTest {
                 .doesNotContain("frontal.jpg")
                 .doesNotContain("izquierda.jpg")
                 .doesNotContain("derecha.jpg")
-                .doesNotContain("trasera.jpg");
+                .doesNotContain("trasera.jpg")
+                .doesNotContain("vuelta.jpg");
     }
 
     @Test
@@ -121,6 +124,28 @@ class InspectionResponseTest {
         assertThat(response.leftPhotoUrl()).isNull();
         assertThat(response.rightPhotoUrl()).isNull();
         assertThat(response.rearPhotoUrl()).isNull();
+        assertThat(response.returnOdometerPhotoUrl()).isNull();
+    }
+
+    @Test
+    void givenInspectionClosedByTheReturnToBase_whenFrom_thenExposesTheReturnTimeAndKilometers() {
+        VehicleInspection inspection = fullInspection();
+        inspection.setReturnedAt(LocalDateTime.of(2026, 11, 28, 18, 45));
+        inspection.setReturnKilometers(15210);
+
+        InspectionResponse response = InspectionResponse.from(inspection);
+
+        assertThat(response.returnedAt()).isEqualTo(LocalDateTime.of(2026, 11, 28, 18, 45));
+        assertThat(response.returnKilometers()).isEqualTo(15210);
+    }
+
+    @Test
+    void givenInspectionNotReturnedYet_whenFrom_thenNoReturnData() {
+        InspectionResponse response = InspectionResponse.from(fullInspection());
+
+        assertThat(response.returnedAt()).isNull();
+        assertThat(response.returnKilometers()).isNull();
+        assertThat(response.returnOdometerPhotoUrl()).isNull();
     }
 
     @Test
@@ -157,7 +182,8 @@ class InspectionResponseTest {
         assertThat(components).doesNotContain(
                 "driver", "vehicle", "reviewedBy", "password",
                 "odometerPhotoPath", "beaconPhotoPath", "exteriorPhotosPath",
-                "exteriorFrontPhotoPath", "exteriorLeftPhotoPath", "exteriorRightPhotoPath", "exteriorRearPhotoPath");
+                "exteriorFrontPhotoPath", "exteriorLeftPhotoPath", "exteriorRightPhotoPath", "exteriorRearPhotoPath",
+                "returnOdometerPhotoPath");
     }
 
     private static VehicleInspection fullInspection() {

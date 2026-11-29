@@ -52,6 +52,12 @@ public class VehicleInspection {
     private String exteriorRightPhotoPath;
     private String exteriorRearPhotoPath;
 
+    // La vuelta a base cierra el parte (V16): hora, kilómetros finales y foto del cuentakilómetros. Null mientras no
+    // se haya devuelto la furgoneta (y en los partes anteriores a V16)
+    private LocalDateTime returnedAt;
+    private Integer returnKilometers;
+    private String returnOdometerPhotoPath;
+
     @Column(columnDefinition = "TEXT")
     private String damagesReported;
 
@@ -130,6 +136,15 @@ public class VehicleInspection {
 
     public String getExteriorRearPhotoPath() { return exteriorRearPhotoPath; }
     public void setExteriorRearPhotoPath(String exteriorRearPhotoPath) { this.exteriorRearPhotoPath = exteriorRearPhotoPath; }
+
+    public LocalDateTime getReturnedAt() { return returnedAt; }
+    public void setReturnedAt(LocalDateTime returnedAt) { this.returnedAt = returnedAt; }
+
+    public Integer getReturnKilometers() { return returnKilometers; }
+    public void setReturnKilometers(Integer returnKilometers) { this.returnKilometers = returnKilometers; }
+
+    public String getReturnOdometerPhotoPath() { return returnOdometerPhotoPath; }
+    public void setReturnOdometerPhotoPath(String returnOdometerPhotoPath) { this.returnOdometerPhotoPath = returnOdometerPhotoPath; }
 
     public String getDamagesReported() { return damagesReported; }
     public void setDamagesReported(String damagesReported) { this.damagesReported = damagesReported; }

@@ -5,6 +5,7 @@ import com.company.nopar.entity.User;
 import com.company.nopar.entity.Vehicle;
 import com.company.nopar.entity.VehicleInspection;
 import com.company.nopar.entity.VehicleReturn;
+import com.company.nopar.exception.InvalidFileException;
 import com.company.nopar.exception.InvalidKilometersException;
 import com.company.nopar.exception.InvalidStateException;
 import com.company.nopar.exception.ResourceNotFoundException;
@@ -18,6 +19,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.access.AccessDeniedException;
 
 import java.util.Optional;
@@ -42,6 +44,9 @@ class VehicleReturnServiceTest {
     @Mock
     private VehicleReturnRepository returnRepository;
 
+    @Mock
+    private FileStorageService fileStorageService;
+
     @InjectMocks
     private VehicleReturnService vehicleReturnService;
 
@@ -49,14 +54,19 @@ class VehicleReturnServiceTest {
     private final User otherDriver = user(8L, User.Role.DRIVER);
     private final User admin = user(1L, User.Role.ADMIN);
 
+    /** El contenido da igual: el almacenamiento está simulado. */
+    private final MockMultipartFile photo =
+            new MockMultipartFile("odometerPhoto", "vuelta.jpg", "image/jpeg", new byte[]{1, 2, 3});
+
     @Test
     void givenTheDriverOfTheLastReportAndNoDamages_whenReturnVehicle_thenAvailableAndReturnStored() {
         Vehicle vehicle = vehicleInUse();
         givenVehicle(vehicle);
         givenLastReportBy(driver);
+        givenPhotoStoredAs("vuelta-1.jpg");
         givenReturnSaved();
 
-        VehicleReturn result = vehicleReturnService.returnVehicle(5L, new VehicleReturnRequest(15200, null), driver);
+        VehicleReturn result = vehicleReturnService.returnVehicle(5L, new VehicleReturnRequest(15200, null), photo, driver);
 
         assertThat(vehicle.getStatus()).isEqualTo(Vehicle.VehicleStatus.AVAILABLE);
         assertThat(vehicle.getCurrentKilometers()).isEqualTo(15200);
@@ -68,6 +78,21 @@ class VehicleReturnServiceTest {
         verify(vehicleRepository).save(vehicle);
     }
 
+    @Test
+    void givenAValidReturn_whenReturnVehicle_thenTheLastReportIsClosedWithTimeKilometersAndPhoto() {
+        givenVehicle(vehicleInUse());
+        VehicleInspection report = givenLastReportBy(driver);
+        givenPhotoStoredAs("vuelta-1.jpg");
+        givenReturnSaved();
+
+        VehicleReturn result = vehicleReturnService.returnVehicle(5L, new VehicleReturnRequest(15200, null), photo, driver);
+
+        assertThat(report.getReturnedAt()).isEqualTo(result.getReturnedAt()).isNotNull();
+        assertThat(report.getReturnKilometers()).isEqualTo(15200);
+        assertThat(report.getReturnOdometerPhotoPath()).isEqualTo("vuelta-1.jpg");
+        verify(inspectionRepository).save(report);
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"", "   "})
     void givenBlankDamages_whenReturnVehicle_thenTreatedAsNoDamages(String blank) {
@@ -76,7 +101,7 @@ class VehicleReturnServiceTest {
         givenLastReportBy(driver);
         givenReturnSaved();
 
-        VehicleReturn result = vehicleReturnService.returnVehicle(5L, new VehicleReturnRequest(15200, blank), driver);
+        VehicleReturn result = vehicleReturnService.returnVehicle(5L, new VehicleReturnRequest(15200, blank), photo, driver);
 
         assertThat(vehicle.getStatus()).isEqualTo(Vehicle.VehicleStatus.AVAILABLE);
         assertThat(result.getDamagesReported()).isNull();
@@ -90,7 +115,7 @@ class VehicleReturnServiceTest {
         givenReturnSaved();
 
         VehicleReturn result = vehicleReturnService.returnVehicle(
-                5L, new VehicleReturnRequest(15100, "  Espejo roto  "), driver);
+                5L, new VehicleReturnRequest(15100, "  Espejo roto  "), photo, driver);
 
         assertThat(vehicle.getStatus()).isEqualTo(Vehicle.VehicleStatus.MAINTENANCE);
         assertThat(vehicle.getCurrentKilometers()).isEqualTo(15100);
@@ -98,14 +123,95 @@ class VehicleReturnServiceTest {
     }
 
     @Test
-    void givenAnAdminWhoDidNotMakeTheReport_whenReturnVehicle_thenAllowedWithoutLookingUpTheReport() {
+    void givenAnAdminWhoDidNotMakeTheReport_whenReturnVehicle_thenAllowedAndTheReportIsClosedWithThePhoto() {
         givenVehicle(vehicleInUse());
+        VehicleInspection report = givenLastReportBy(driver);
+        givenPhotoStoredAs("vuelta-admin.jpg");
         givenReturnSaved();
 
-        VehicleReturn result = vehicleReturnService.returnVehicle(5L, new VehicleReturnRequest(15200, null), admin);
+        VehicleReturn result = vehicleReturnService.returnVehicle(5L, new VehicleReturnRequest(15200, null), photo, admin);
 
         assertThat(result.getReturnedBy()).isSameAs(admin);
-        verifyNoInteractions(inspectionRepository);
+        assertThat(report.getReturnOdometerPhotoPath()).isEqualTo("vuelta-admin.jpg");
+    }
+
+    @Test
+    void givenAnAdminAndAVehicleWithoutAnyReport_whenReturnVehicle_thenReturnedWithoutStoringThePhoto() {
+        // un administrador puso la furgoneta en uso a mano: no hay parte donde guardar la foto
+        givenVehicle(vehicleInUse());
+        when(inspectionRepository.findFirstByVehicleIdOrderByInspectionDateDescIdDesc(5L))
+                .thenReturn(Optional.empty());
+        givenReturnSaved();
+
+        VehicleReturn result = vehicleReturnService.returnVehicle(5L, new VehicleReturnRequest(15200, null), photo, admin);
+
+        assertThat(result.getReturnedBy()).isSameAs(admin);
+        verifyNoInteractions(fileStorageService);
+        verify(inspectionRepository, never()).save(any());
+    }
+
+    @Test
+    void givenTheReportAlreadyHadAReturnPhoto_whenReturnVehicle_thenItIsReplacedAndTheOldFileDeleted() {
+        givenVehicle(vehicleInUse());
+        VehicleInspection report = givenLastReportBy(driver);
+        report.setReturnOdometerPhotoPath("vieja.jpg");
+        givenPhotoStoredAs("nueva.jpg");
+        givenReturnSaved();
+
+        vehicleReturnService.returnVehicle(5L, new VehicleReturnRequest(15200, null), photo, driver);
+
+        assertThat(report.getReturnOdometerPhotoPath()).isEqualTo("nueva.jpg");
+        verify(fileStorageService).delete("vieja.jpg");
+    }
+
+    @Test
+    void givenNoPhoto_whenReturnVehicle_thenInvalidFileAndNothingChanges() {
+        Vehicle vehicle = vehicleInUse();
+        givenVehicle(vehicle);
+        givenLastReportBy(driver);
+
+        assertThatThrownBy(() -> vehicleReturnService.returnVehicle(
+                5L, new VehicleReturnRequest(15200, null), null, driver))
+                .isInstanceOf(InvalidFileException.class)
+                .hasMessage("La foto del cuentakilómetros es obligatoria");
+
+        assertThat(vehicle.getStatus()).isEqualTo(Vehicle.VehicleStatus.IN_USE);
+        verifyNoInteractions(fileStorageService);
+        verify(vehicleRepository, never()).save(any());
+        verify(returnRepository, never()).save(any());
+    }
+
+    @Test
+    void givenAnEmptyPhoto_whenReturnVehicle_thenInvalidFileAndNothingChanges() {
+        Vehicle vehicle = vehicleInUse();
+        givenVehicle(vehicle);
+        givenLastReportBy(driver);
+        MockMultipartFile empty = new MockMultipartFile("odometerPhoto", "vuelta.jpg", "image/jpeg", new byte[0]);
+
+        assertThatThrownBy(() -> vehicleReturnService.returnVehicle(
+                5L, new VehicleReturnRequest(15200, null), empty, driver))
+                .isInstanceOf(InvalidFileException.class);
+
+        assertThat(vehicle.getStatus()).isEqualTo(Vehicle.VehicleStatus.IN_USE);
+        verify(returnRepository, never()).save(any());
+    }
+
+    @Test
+    void givenAPhotoThatIsNotAValidImage_whenReturnVehicle_thenRejectedBeforeChangingTheVehicle() {
+        Vehicle vehicle = vehicleInUse();
+        givenVehicle(vehicle);
+        givenLastReportBy(driver);
+        when(fileStorageService.storeFile(photo)).thenThrow(new InvalidFileException("El archivo no es una imagen válida"));
+
+        assertThatThrownBy(() -> vehicleReturnService.returnVehicle(
+                5L, new VehicleReturnRequest(15200, null), photo, driver))
+                .isInstanceOf(InvalidFileException.class);
+
+        assertThat(vehicle.getStatus()).isEqualTo(Vehicle.VehicleStatus.IN_USE);
+        assertThat(vehicle.getCurrentKilometers()).isEqualTo(15000);
+        verify(vehicleRepository, never()).save(any());
+        verify(returnRepository, never()).save(any());
+        verify(inspectionRepository, never()).save(any());
     }
 
     @Test
@@ -115,10 +221,11 @@ class VehicleReturnServiceTest {
         givenLastReportBy(driver);
 
         assertThatThrownBy(() -> vehicleReturnService.returnVehicle(
-                5L, new VehicleReturnRequest(15200, null), otherDriver))
+                5L, new VehicleReturnRequest(15200, null), photo, otherDriver))
                 .isInstanceOf(AccessDeniedException.class);
 
         assertThat(vehicle.getStatus()).isEqualTo(Vehicle.VehicleStatus.IN_USE);
+        verifyNoInteractions(fileStorageService);
         verify(vehicleRepository, never()).save(any());
         verify(returnRepository, never()).save(any());
     }
@@ -130,7 +237,7 @@ class VehicleReturnServiceTest {
                 .thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> vehicleReturnService.returnVehicle(
-                5L, new VehicleReturnRequest(15200, null), driver))
+                5L, new VehicleReturnRequest(15200, null), photo, driver))
                 .isInstanceOf(AccessDeniedException.class);
 
         verify(returnRepository, never()).save(any());
@@ -144,7 +251,7 @@ class VehicleReturnServiceTest {
         givenLastReportBy(driver);
 
         assertThatThrownBy(() -> vehicleReturnService.returnVehicle(
-                5L, new VehicleReturnRequest(15200, null), driver))
+                5L, new VehicleReturnRequest(15200, null), photo, driver))
                 .isInstanceOf(InvalidStateException.class)
                 .hasMessageContaining("no está en uso");
 
@@ -157,11 +264,11 @@ class VehicleReturnServiceTest {
         when(vehicleRepository.findByIdForUpdate(99L)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> vehicleReturnService.returnVehicle(
-                99L, new VehicleReturnRequest(15200, null), driver))
+                99L, new VehicleReturnRequest(15200, null), photo, driver))
                 .isInstanceOf(ResourceNotFoundException.class)
                 .hasMessage("Vehículo no encontrado con ID: 99");
 
-        verifyNoInteractions(inspectionRepository, returnRepository);
+        verifyNoInteractions(inspectionRepository, returnRepository, fileStorageService);
     }
 
     @Test
@@ -171,13 +278,14 @@ class VehicleReturnServiceTest {
         givenLastReportBy(driver);
 
         assertThatThrownBy(() -> vehicleReturnService.returnVehicle(
-                5L, new VehicleReturnRequest(14999, null), driver))
+                5L, new VehicleReturnRequest(14999, null), photo, driver))
                 .isInstanceOf(InvalidKilometersException.class)
                 .hasMessageContaining("14999")
                 .hasMessageContaining("15000");
 
         assertThat(vehicle.getCurrentKilometers()).isEqualTo(15000);
         assertThat(vehicle.getStatus()).isEqualTo(Vehicle.VehicleStatus.IN_USE);
+        verifyNoInteractions(fileStorageService);
         verify(vehicleRepository, never()).save(any());
         verify(returnRepository, never()).save(any());
     }
@@ -189,7 +297,7 @@ class VehicleReturnServiceTest {
         givenLastReportBy(driver);
         givenReturnSaved();
 
-        VehicleReturn result = vehicleReturnService.returnVehicle(5L, new VehicleReturnRequest(15000, null), driver);
+        VehicleReturn result = vehicleReturnService.returnVehicle(5L, new VehicleReturnRequest(15000, null), photo, driver);
 
         assertThat(result.getKilometers()).isEqualTo(15000);
         assertThat(vehicle.getStatus()).isEqualTo(Vehicle.VehicleStatus.AVAILABLE);
@@ -199,11 +307,16 @@ class VehicleReturnServiceTest {
         when(vehicleRepository.findByIdForUpdate(5L)).thenReturn(Optional.of(vehicle));
     }
 
-    private void givenLastReportBy(User reportDriver) {
+    private VehicleInspection givenLastReportBy(User reportDriver) {
         VehicleInspection report = new VehicleInspection();
         report.setDriver(reportDriver);
         when(inspectionRepository.findFirstByVehicleIdOrderByInspectionDateDescIdDesc(5L))
                 .thenReturn(Optional.of(report));
+        return report;
+    }
+
+    private void givenPhotoStoredAs(String storedName) {
+        when(fileStorageService.storeFile(photo)).thenReturn(storedName);
     }
 
     private void givenReturnSaved() {

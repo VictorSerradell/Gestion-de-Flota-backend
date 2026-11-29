@@ -544,6 +544,7 @@ class InspectionServiceTest {
         when(inspectionRepository.findExteriorLeftPhotoFilesBefore(cutoff)).thenReturn(List.of("left1.jpg"));
         when(inspectionRepository.findExteriorRightPhotoFilesBefore(cutoff)).thenReturn(List.of("right1.png"));
         when(inspectionRepository.findExteriorRearPhotoFilesBefore(cutoff)).thenReturn(List.of("rear1.jpg"));
+        when(inspectionRepository.findReturnOdometerPhotoFilesBefore(cutoff)).thenReturn(List.of("vuelta1.jpg"));
         when(inspectionRepository.clearPhotosBefore(cutoff)).thenReturn(2);
 
         assertThat(inspectionService.deletePhotosBefore(cutoff)).isEqualTo(2);
@@ -558,6 +559,7 @@ class InspectionServiceTest {
         verify(fileStorageService).delete("ext2.jpg");
         verify(fileStorageService).delete("front1.jpg");
         verify(fileStorageService).delete("left1.jpg");
+        verify(fileStorageService).delete("vuelta1.jpg");
         verify(fileStorageService).delete("right1.png");
         verify(fileStorageService).delete("rear1.jpg");
     }

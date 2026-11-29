@@ -17,7 +17,9 @@ public enum InspectionPhotoType {
     FRONT("front", VehicleInspection::getExteriorFrontPhotoPath),
     LEFT("left", VehicleInspection::getExteriorLeftPhotoPath),
     RIGHT("right", VehicleInspection::getExteriorRightPhotoPath),
-    REAR("rear", VehicleInspection::getExteriorRearPhotoPath);
+    REAR("rear", VehicleInspection::getExteriorRearPhotoPath),
+    /** El cuentakilómetros al volver a base: se añade al parte cuando el conductor devuelve la furgoneta. */
+    RETURN_ODOMETER("return-odometer", VehicleInspection::getReturnOdometerPhotoPath);
 
     private final String slug;
     private final Function<VehicleInspection, String> storedName;
@@ -42,7 +44,7 @@ public enum InspectionPhotoType {
         return "/api/v1/inspections/" + inspectionId + "/photos/" + slug;
     }
 
-    /** Busca el tipo por el nombre que lleva la URL (en minúsculas: "odometer", "beacon", "front", "left", "right", "rear" o "exterior"). */
+    /** Busca el tipo por el nombre que lleva la URL (en minúsculas: "odometer", "beacon", "front", "left", "right", "rear", "return-odometer" o "exterior"). */
     public static Optional<InspectionPhotoType> fromSlug(String slug) {
         return Arrays.stream(values()).filter(type -> type.slug.equals(slug)).findFirst();
     }

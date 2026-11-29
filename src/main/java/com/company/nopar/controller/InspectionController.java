@@ -66,7 +66,7 @@ public class InspectionController {
     }
 
     /**
-     * Una foto del parte: odometer, beacon, front, left, right o rear (y exterior, la foto única de los partes antiguos). La ven el conductor que hizo el parte, los encargados y los administradores.
+     * Una foto del parte: odometer, beacon, front, left, right, rear o return-odometer (la de la vuelta a base) (y exterior, la foto única de los partes antiguos). La ven el conductor que hizo el parte, los encargados y los administradores.
      * Se pide con la cabecera Authorization, así que un cliente web la descarga como blob en vez de usar
      * {@code <img src>} directamente. Es privada para la caché: solo la guarda el dispositivo de quien la pidió.
      */
@@ -82,12 +82,12 @@ public class InspectionController {
     @PreAuthorize("hasAnyRole('DRIVER', 'MANAGER', 'ADMIN')")
     public ResponseEntity<Resource> getPhoto(
             @PathVariable Long id,
-            @Parameter(description = "Foto que se pide", schema = @Schema(allowableValues = {"odometer", "beacon", "front", "left", "right", "rear", "exterior"}))
+            @Parameter(description = "Foto que se pide", schema = @Schema(allowableValues = {"odometer", "beacon", "front", "left", "right", "rear", "return-odometer", "exterior"}))
             @PathVariable String type,
             @AuthenticationPrincipal User currentUser) {
         InspectionPhotoType photoType = InspectionPhotoType.fromSlug(type)
                 .orElseThrow(() -> new ResourceNotFoundException(
-                        "Tipo de foto no válido. Use odometer, beacon, front, left, right, rear o exterior"));
+                        "Tipo de foto no válido. Use odometer, beacon, front, left, right, rear, return-odometer o exterior"));
         FileStorageService.StoredFile photo = inspectionService.getPhoto(id, photoType, currentUser);
         return ResponseEntity.ok()
                 .contentType(photo.mediaType())

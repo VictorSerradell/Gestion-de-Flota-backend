@@ -18,6 +18,7 @@ import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.file.StandardOpenOption;
 import java.util.Arrays;
 import java.util.UUID;
 
@@ -27,6 +28,9 @@ import java.util.UUID;
  * El tipo de fichero se decide por su contenido (firma JPEG/PNG), no por el nombre ni por el Content-Type
  * que declare el cliente: ambos los controla quien sube el fichero y cada plataforma (Android, iOS, Windows)
  * los rellena a su manera. El nombre y la extensión finales los genera siempre el servidor.
+ *
+ * Además de la firma, la imagen se decodifica y se vuelve a codificar ({@link ImageReencoder}): lo que se guarda son
+ * solo los píxeles, sin metadatos ni datos añadidos, y un fichero que empieza como una imagen pero no lo es se rechaza.
  */
 @Slf4j
 @Service
@@ -49,7 +53,7 @@ public class FileStorageService {
     /**
      * @return el nombre del fichero generado (relativo a la carpeta de almacenamiento, sin rutas del servidor),
      *         o null si no se envió ningún fichero
-     * @throws InvalidFileException si el contenido no es una imagen JPEG o PNG
+     * @throws InvalidFileException si el contenido no es una imagen JPEG o PNG que se pueda decodificar
      */
     public String storeFile(MultipartFile file) {
         if (file == null || file.isEmpty()) {
@@ -59,10 +63,12 @@ public class FileStorageService {
         Path target = null;
         try (InputStream in = new BufferedInputStream(file.getInputStream())) {
             String extension = detectExtension(in);
+            // Antes de tocar el disco: si no se decodifica, no se crea ni la carpeta
+            byte[] image = ImageReencoder.reencode(in, extension.equals(".png") ? "png" : "jpeg");
             Files.createDirectories(storageLocation);
             String fileName = UUID.randomUUID() + extension;
             target = storageLocation.resolve(fileName);
-            Files.copy(in, target);
+            Files.write(target, image, StandardOpenOption.CREATE_NEW);
             return fileName;
         } catch (IOException ex) {
             deleteQuietly(target); // no dejar ficheros a medio escribir
