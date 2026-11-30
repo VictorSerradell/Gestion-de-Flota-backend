@@ -14,6 +14,7 @@ import com.company.nopar.repository.ShiftAssignmentRepository;
 import com.company.nopar.repository.VehicleInspectionRepository;
 import com.company.nopar.repository.VehicleRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -41,12 +42,15 @@ public class InspectionService {
     private final VehicleRepository vehicleRepository;
     private final ShiftAssignmentRepository shiftRepository;
     private final FileStorageService fileStorageService;
+    private final ApplicationEventPublisher eventPublisher;
 
     /**
      * Parte matutino completo: kilómetros, checklist, fotos y aceptaciones.
      *
      * Estado inicial: APPROVED si todo el checklist es correcto y no se reporta ningún daño;
-     * en cualquier otro caso queda en SUBMITTED, pendiente de que un administrador lo revise.
+     * en cualquier otro caso queda en SUBMITTED, pendiente de que un administrador lo revise, y se avisa por push a
+     * los administradores y a los encargados. La furgoneta no cambia de estado por sí sola: eso lo decide el
+     * administrador al rechazar el parte.
      *
      * Un vehículo en MAINTENANCE no admite partes (409): hasta que un administrador lo ponga de nuevo
      * en servicio no puede salir a la ruta.
@@ -122,7 +126,12 @@ public class InspectionService {
         inspection.setStatus(initialStatus(request));
         linkToShiftOfTheDay(inspection, driver, vehicle);
 
-        return inspectionRepository.save(inspection);
+        VehicleInspection saved = inspectionRepository.save(inspection);
+        // Un parte que espera revisión se avisa a administradores y encargados al confirmarse la transacción
+        if (saved.getStatus() == VehicleInspection.InspectionStatus.SUBMITTED) {
+            eventPublisher.publishEvent(InspectionSubmittedEvent.from(saved));
+        }
+        return saved;
     }
 
     private static void requirePhoto(MultipartFile photo, String message) {

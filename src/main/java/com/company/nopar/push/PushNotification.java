@@ -1,5 +1,6 @@
 package com.company.nopar.push;
 
+import com.company.nopar.service.InspectionSubmittedEvent;
 import com.company.nopar.service.ShiftChangedEvent;
 import com.company.nopar.service.WaveChatMessageEvent;
 import com.company.nopar.service.WaveCalledEvent;
@@ -21,6 +22,7 @@ public record PushNotification(String title, String body, Map<String, String> da
 
     static final String WAVE_CALL_TYPE = "wave_call";
     static final String CHAT_TYPE = "chat";
+    static final String INSPECTION_TYPE = "inspection";
     /** Debe coincidir con PushChannel.WAVE_CALLS de la app Android. */
     static final String WAVE_CALL_CHANNEL = "nopar_wave_calls";
 
@@ -102,6 +104,25 @@ public record PushNotification(String title, String body, Map<String, String> da
         data.put("messageId", event.messageId().toString());
         return new PushNotification(event.waveName(),
                 abbreviate(event.senderUsername() + ": " + content, MAX_BODY_CHARS), data);
+    }
+
+    /**
+     * Un parte con avisos que espera revisión: «Parte con avisos» como título y, en el texto, la matrícula, quién lo
+     * hizo y qué hay que mirar. En data, type = "inspection" e inspectionId le dicen a la app qué abrir (la lista de
+     * partes pendientes).
+     */
+    public static PushNotification forInspection(InspectionSubmittedEvent event) {
+        StringBuilder body = new StringBuilder(Objects.toString(event.licensePlate(), "Furgoneta"));
+        if (event.driverUsername() != null && !event.driverUsername().isBlank()) {
+            body.append(" · ").append(event.driverUsername());
+        }
+        if (!event.issues().isEmpty()) {
+            body.append(": ").append(String.join(", ", event.issues()));
+        }
+        Map<String, String> data = new LinkedHashMap<>();
+        data.put("type", INSPECTION_TYPE);
+        data.put("inspectionId", event.inspectionId().toString());
+        return new PushNotification("Parte con avisos", abbreviate(body.toString(), MAX_BODY_CHARS), data);
     }
 
     /**

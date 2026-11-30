@@ -10,7 +10,7 @@ import java.util.Collection;
 import java.util.List;
 
 /**
- * Envía una notificación a los dispositivos de los conductores, o de uno solo, y borra los tokens que el proveedor
+ * Envía una notificación a los dispositivos de los conductores, de un grupo de roles o de un solo usuario, y borra los tokens que el proveedor
  * da por no registrados. A propósito no es transaccional: no se retiene una conexión de la base de datos mientras se espera a
  * la red.
  */
@@ -38,6 +38,14 @@ public class PushService {
             return;
         }
         send(notification, deviceTokenRepository.findTokensByUserIdIn(userIds));
+    }
+
+    /** A todos los dispositivos de los usuarios con alguno de esos roles (por ejemplo, administradores y encargados). */
+    public void notifyRoles(Collection<User.Role> roles, PushNotification notification) {
+        if (roles.isEmpty()) {
+            return;
+        }
+        send(notification, deviceTokenRepository.findTokensByUserRoleIn(roles));
     }
 
     private void send(PushNotification notification, List<String> tokens) {

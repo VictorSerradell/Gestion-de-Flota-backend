@@ -19,9 +19,11 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -60,6 +62,9 @@ class InspectionServiceTest {
 
     @Mock
     private FileStorageService fileStorageService;
+
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
 
     @InjectMocks
     private InspectionService inspectionService;
@@ -102,6 +107,8 @@ class InspectionServiceTest {
         assertThat(result.getBeaconV16Present()).isTrue();
         assertThat(vehicle.getStatus()).isEqualTo(Vehicle.VehicleStatus.IN_USE);
         assertThat(vehicle.getCurrentKilometers()).isEqualTo(20000);
+        // un parte aprobado solo no avisa a nadie
+        verifyNoInteractions(eventPublisher);
     }
 
     @Test
@@ -115,6 +122,69 @@ class InspectionServiceTest {
 
         assertThat(result.getStatus()).isEqualTo(InspectionStatus.SUBMITTED);
         assertThat(result.getDamagesReported()).isEqualTo("Rayón en la puerta");
+    }
+
+    @Test
+    void givenDamagesAndFailedChecks_whenCreateInspection_thenOneEventWithTheIssuesIsPublished() {
+        driver.setUsername("pedro");
+        when(vehicleRepository.findById(5L)).thenReturn(Optional.of(vehicle()));
+        when(fileStorageService.storeFile(odometer)).thenReturn("odo.jpg");
+        when(inspectionRepository.save(any(VehicleInspection.class))).thenAnswer(call -> {
+            VehicleInspection saved = call.getArgument(0);
+            saved.setId(31L);
+            return saved;
+        });
+
+        inspectionService.createInspection(
+                request(5L, false, true, false, "Rayón en la puerta"), odometer, null, exterior, driver);
+
+        ArgumentCaptor<InspectionSubmittedEvent> event = ArgumentCaptor.forClass(InspectionSubmittedEvent.class);
+        verify(eventPublisher).publishEvent(event.capture());
+        assertThat(event.getValue().inspectionId()).isEqualTo(31L);
+        assertThat(event.getValue().licensePlate()).isEqualTo("1234-ABC");
+        assertThat(event.getValue().driverUsername()).isEqualTo("pedro");
+        assertThat(event.getValue().issues())
+                .containsExactly("Daños reportados", "Neumáticos mal", "Sin baliza V16");
+    }
+
+    @Test
+    void givenAFailedLightCheck_whenCreateInspection_thenTheEventNamesOnlyThatIssue() {
+        when(vehicleRepository.findById(5L)).thenReturn(Optional.of(vehicle()));
+        when(fileStorageService.storeFile(odometer)).thenReturn("odo.jpg");
+        when(inspectionRepository.save(any(VehicleInspection.class))).thenAnswer(call -> call.getArgument(0));
+
+        inspectionService.createInspection(
+                request(5L, true, false, true, "  "), odometer, null, exterior, driver);
+
+        ArgumentCaptor<InspectionSubmittedEvent> event = ArgumentCaptor.forClass(InspectionSubmittedEvent.class);
+        verify(eventPublisher).publishEvent(event.capture());
+        assertThat(event.getValue().issues()).containsExactly("Luces mal");
+    }
+
+    @Test
+    void givenADamagedVehicle_whenCreateInspectionWithDamages_thenItStillKeepsItsStatusAndAdminsAreWarned() {
+        Vehicle vehicle = vehicle();
+        vehicle.setStatus(Vehicle.VehicleStatus.DAMAGED);
+        when(vehicleRepository.findById(5L)).thenReturn(Optional.of(vehicle));
+        when(fileStorageService.storeFile(odometer)).thenReturn("odo.jpg");
+        when(inspectionRepository.save(any(VehicleInspection.class))).thenAnswer(call -> call.getArgument(0));
+
+        inspectionService.createInspection(request(5L), odometer, null, exterior, driver);
+
+        // el parte con daños solo avisa: el estado de la furgoneta lo cambia el administrador al rechazarlo
+        assertThat(vehicle.getStatus()).isEqualTo(Vehicle.VehicleStatus.DAMAGED);
+        verify(eventPublisher).publishEvent(any(InspectionSubmittedEvent.class));
+    }
+
+    @Test
+    void givenMissingExteriorPhotos_whenCreateInspectionWithDamages_thenNothingIsPublished() {
+        when(vehicleRepository.findById(5L)).thenReturn(Optional.of(vehicle()));
+
+        assertThatThrownBy(() -> inspectionService.createInspection(
+                request(5L, true, true, true, "Rayón"), odometer, null, null, driver))
+                .isInstanceOf(InvalidFileException.class);
+
+        verifyNoInteractions(eventPublisher);
     }
 
     @Test

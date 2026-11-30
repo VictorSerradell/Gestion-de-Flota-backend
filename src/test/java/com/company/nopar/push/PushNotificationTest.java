@@ -1,5 +1,6 @@
 package com.company.nopar.push;
 
+import com.company.nopar.service.InspectionSubmittedEvent;
 import com.company.nopar.service.ShiftChangedEvent;
 import com.company.nopar.service.WaveCalledEvent;
 import com.company.nopar.service.WaveChatMessageEvent;
@@ -119,6 +120,43 @@ class PushNotificationTest {
         assertThat(notification.body()).isEqualTo("Abre la app y pulsa «Enterado»");
         assertThat(notification.data()).isEqualTo(
                 Map.of("type", "wave_call", "waveCallId", "7", "waveId", "1", "workDate", "2026-11-24"));
+    }
+
+    @Test
+    void givenAnInspectionWithIssues_whenForInspection_thenTheBodyNamesVanDriverAndIssuesAndTheDataOpensIt() {
+        InspectionSubmittedEvent event = new InspectionSubmittedEvent(
+                31L, "1234ABC", "pedro", List.of("Daños reportados", "Luces mal"));
+
+        PushNotification notification = PushNotification.forInspection(event);
+
+        assertThat(notification.title()).isEqualTo("Parte con avisos");
+        assertThat(notification.body()).isEqualTo("1234ABC · pedro: Daños reportados, Luces mal");
+        assertThat(notification.data()).isEqualTo(Map.of("type", "inspection", "inspectionId", "31"));
+    }
+
+    @Test
+    void givenNoDriverNameAndNoIssues_whenForInspection_thenTheBodyIsJustTheVan() {
+        InspectionSubmittedEvent event = new InspectionSubmittedEvent(31L, "1234ABC", null, List.of());
+
+        assertThat(PushNotification.forInspection(event).body()).isEqualTo("1234ABC");
+    }
+
+    @Test
+    void givenManyIssues_whenForInspection_thenTheBodyIsCutAtTheLimit() {
+        InspectionSubmittedEvent event = new InspectionSubmittedEvent(
+                31L, "1234ABC", "un-nombre-de-usuario-bastante-largo-para-el-parte-de-hoy",
+                List.of("Daños reportados", "Neumáticos mal", "Luces mal", "Sin baliza V16",
+                        "No aceptó las condiciones", "Furgoneta distinta de la asignada"));
+
+        assertThat(PushNotification.forInspection(event).body())
+                .hasSizeLessThanOrEqualTo(PushNotification.MAX_BODY_CHARS).endsWith("…");
+    }
+
+    @Test
+    void givenAnInspection_whenAndroidChannelId_thenNoneSoItSoundsInTheDefaultChannel() {
+        InspectionSubmittedEvent event = new InspectionSubmittedEvent(31L, "1234ABC", "pedro", List.of("Luces mal"));
+
+        assertThat(PushNotification.forInspection(event).androidChannelId()).isNull();
     }
 
     @Test

@@ -55,6 +55,10 @@ public interface DeviceTokenRepository extends JpaRepository<DeviceToken, Long> 
     @Query("select d.token from DeviceToken d where d.user.role = :role order by d.id")
     List<String> findTokensByUserRole(@Param("role") User.Role role);
 
+    /** Los tokens de todos los dispositivos de los usuarios con alguno de esos roles (administradores y encargados, por ejemplo). */
+    @Query("select d.token from DeviceToken d where d.user.role in :roles order by d.id")
+    List<String> findTokensByUserRoleIn(@Param("roles") Collection<User.Role> roles);
+
     /** Los tokens de todos los dispositivos de un usuario: a quién se envía un aviso personal. */
     @Query("select d.token from DeviceToken d where d.user.id = :userId order by d.id")
     List<String> findTokensByUserId(@Param("userId") Long userId);

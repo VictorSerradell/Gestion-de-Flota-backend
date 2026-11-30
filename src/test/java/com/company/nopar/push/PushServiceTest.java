@@ -97,6 +97,36 @@ class PushServiceTest {
     }
 
     @Test
+    void givenNoRoles_whenNotifyRoles_thenNothingIsLookedUpOrSent() {
+        pushService.notifyRoles(List.of(), notification);
+
+        verifyNoInteractions(deviceTokenRepository, pushSender, deviceService);
+    }
+
+    @Test
+    void givenDevicesOfThoseRoles_whenNotifyRoles_thenSendsToThemAndRemovesTheUnregisteredOnes() {
+        List<User.Role> roles = List.of(User.Role.ADMIN, User.Role.MANAGER);
+        when(deviceTokenRepository.findTokensByUserRoleIn(roles)).thenReturn(List.of("tok-1", "tok-2"));
+        when(pushSender.send(notification, List.of("tok-1", "tok-2"))).thenReturn(List.of("tok-1"));
+
+        pushService.notifyRoles(roles, notification);
+
+        verify(pushSender).send(notification, List.of("tok-1", "tok-2"));
+        verify(deviceService).removeInvalidTokens(List.of("tok-1"));
+        verify(deviceTokenRepository, never()).findTokensByUserRole(any());
+    }
+
+    @Test
+    void givenNoDevicesOfThoseRoles_whenNotifyRoles_thenNothingIsSent() {
+        List<User.Role> roles = List.of(User.Role.ADMIN, User.Role.MANAGER);
+        when(deviceTokenRepository.findTokensByUserRoleIn(roles)).thenReturn(List.of());
+
+        pushService.notifyRoles(roles, notification);
+
+        verifyNoInteractions(pushSender, deviceService);
+    }
+
+    @Test
     void givenNoUsers_whenNotifyUsers_thenNothingIsLookedUpOrSent() {
         pushService.notifyUsers(List.of(), notification);
 
