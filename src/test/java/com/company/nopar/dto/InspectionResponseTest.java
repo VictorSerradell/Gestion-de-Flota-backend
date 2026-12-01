@@ -1,5 +1,6 @@
 package com.company.nopar.dto;
 
+import com.company.nopar.entity.FuelLevel;
 import com.company.nopar.entity.User;
 import com.company.nopar.entity.Vehicle;
 import com.company.nopar.entity.VehicleInspection;
@@ -9,6 +10,7 @@ import java.lang.reflect.RecordComponent;
 import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -173,6 +175,72 @@ class InspectionResponseTest {
         assertThat(response.assignedVehicleMatches()).isNull();
     }
 
+    // ------------------------------------------------------------ combustible, sacas y parte anterior
+
+    @Test
+    void givenFuelAndSacks_whenFrom_thenCopiesThem() {
+        VehicleInspection inspection = fullInspection();
+        inspection.setFuelLevel(FuelLevel.THREE_QUARTERS);
+        inspection.setSacksInside(true);
+        inspection.setSacksReturned(false);
+
+        InspectionResponse response = InspectionResponse.from(inspection);
+
+        assertThat(response.fuelLevel()).isEqualTo(FuelLevel.THREE_QUARTERS);
+        assertThat(response.sacksInside()).isTrue();
+        assertThat(response.sacksReturned()).isFalse();
+    }
+
+    @Test
+    void givenSacksInsideAndAPreviousInspection_whenFrom_thenNeverCarriesPreviousUse() {
+        // from(...) es la vista del conductor: nunca ve quién tuvo antes la furgoneta
+        VehicleInspection inspection = fullInspection();
+        inspection.setSacksInside(true);
+        inspection.setPreviousInspectionId(40L);
+
+        InspectionResponse response = InspectionResponse.from(inspection);
+
+        assertThat(response.previousUse()).isNull();
+        assertThat(response.toString()).doesNotContain("pedro");
+    }
+
+    @Test
+    void givenThePreviousInspection_whenForStaff_thenBuildsPreviousUseFromIt() {
+        LocalDateTime returnedAt = LocalDateTime.of(2026, 11, 30, 19, 40);
+        VehicleInspection previous = inspectionBy(40L, "pedro");
+        previous.setReturnedAt(returnedAt);
+        previous.setSacksReturned(true);
+        VehicleInspection inspection = fullInspection();
+        inspection.setSacksInside(true);
+        inspection.setPreviousInspectionId(40L);
+
+        InspectionResponse response = InspectionResponse.forStaff(inspection, Map.of(40L, previous));
+
+        assertThat(response.previousUse()).isEqualTo(new InspectionResponse.PreviousUse("pedro", returnedAt, true));
+        assertThat(response.driverUsername()).isEqualTo("conductor1");
+    }
+
+    @Test
+    void givenNoPreviousIdOrNotInTheMap_whenForStaff_thenNoPreviousUseAndDoesNotThrow() {
+        VehicleInspection withoutId = fullInspection();
+        VehicleInspection missing = fullInspection();
+        missing.setPreviousInspectionId(40L);
+
+        assertThat(InspectionResponse.forStaff(withoutId, Map.of()).previousUse()).isNull();
+        assertThat(InspectionResponse.forStaff(missing, Map.of()).previousUse()).isNull();
+    }
+
+    @Test
+    void givenAPreviousInspectionNeverReturned_whenForStaff_thenPreviousUseHasNoReturnData() {
+        VehicleInspection previous = inspectionBy(40L, "pedro");
+        VehicleInspection inspection = fullInspection();
+        inspection.setPreviousInspectionId(40L);
+
+        InspectionResponse response = InspectionResponse.forStaff(inspection, Map.of(40L, previous));
+
+        assertThat(response.previousUse()).isEqualTo(new InspectionResponse.PreviousUse("pedro", null, null));
+    }
+
     @Test
     void response_doesNotDeclareEntitiesNorSensitiveComponents() {
         List<String> components = Arrays.stream(InspectionResponse.class.getRecordComponents())
@@ -183,7 +251,22 @@ class InspectionResponseTest {
                 "driver", "vehicle", "reviewedBy", "password",
                 "odometerPhotoPath", "beaconPhotoPath", "exteriorPhotosPath",
                 "exteriorFrontPhotoPath", "exteriorLeftPhotoPath", "exteriorRightPhotoPath", "exteriorRearPhotoPath",
-                "returnOdometerPhotoPath");
+                "returnOdometerPhotoPath", "previousInspectionId");
+    }
+
+    /** Un parte (el anterior de la misma furgoneta) hecho por el conductor indicado. */
+    private static VehicleInspection inspectionBy(Long id, String username) {
+        User author = new User();
+        author.setId(99L);
+        author.setUsername(username);
+        author.setPassword("$2a$10$hash-que-no-debe-salir");
+        author.setRole(User.Role.DRIVER);
+
+        VehicleInspection inspection = new VehicleInspection();
+        inspection.setId(id);
+        inspection.setDriver(author);
+        inspection.setStatus(VehicleInspection.InspectionStatus.APPROVED);
+        return inspection;
     }
 
     private static VehicleInspection fullInspection() {

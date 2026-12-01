@@ -44,6 +44,9 @@ public class VehicleReturnService {
      * último parte del vehículo: en él se anotan la hora, los kilómetros finales y la foto, para verlos junto a los
      * de la mañana. Si el vehículo no tuviera ningún parte (un administrador lo puso en uso a mano) no hay dónde
      * guardar la foto y la devolución se registra sin ella.
+     *
+     * La respuesta sobre las sacas se anota en ese mismo parte (`sacksReturned`). Es informativa: no cambia el estado
+     * de la furgoneta ni avisa a nadie.
      */
     @Transactional
     public VehicleReturn returnVehicle(Long vehicleId, VehicleReturnRequest request, MultipartFile odometerPhoto, User actor) {
@@ -85,17 +88,18 @@ public class VehicleReturnService {
         VehicleReturn saved = returnRepository.save(vehicleReturn);
 
         if (lastReport != null) {
-            closeReport(lastReport, saved, photoPath);
+            closeReport(lastReport, saved, photoPath, request.sacksReturned());
         }
         return saved;
     }
 
     /** Anota la vuelta en el parte que cierra. Si ya tenía una (la furgoneta volvió a ponerse en uso a mano), la sustituye. */
-    private void closeReport(VehicleInspection report, VehicleReturn vehicleReturn, String photoPath) {
+    private void closeReport(VehicleInspection report, VehicleReturn vehicleReturn, String photoPath, Boolean sacksReturned) {
         String previousPhoto = report.getReturnOdometerPhotoPath();
         report.setReturnedAt(vehicleReturn.getReturnedAt());
         report.setReturnKilometers(vehicleReturn.getKilometers());
         report.setReturnOdometerPhotoPath(photoPath);
+        report.setSacksReturned(sacksReturned);
         inspectionRepository.save(report);
         if (previousPhoto != null) {
             deleteFileAfterCommit(previousPhoto);

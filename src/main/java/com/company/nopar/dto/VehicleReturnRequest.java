@@ -5,7 +5,8 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 /**
- * Devolución del vehículo al acabar el turno: kilómetros finales y, si los hay, los daños observados.
+ * Devolución del vehículo al acabar el turno: kilómetros finales, los daños observados (si los hay) y si el conductor
+ * ha entregado las sacas en la base (se responde siempre; es informativo y no cambia el estado de la furgoneta).
  * Quién devuelve, cuándo y el estado resultante los decide el servidor.
  */
 public record VehicleReturnRequest(
@@ -14,5 +15,8 @@ public record VehicleReturnRequest(
         Integer kilometers,
 
         @Size(max = 2000, message = "La descripción de los daños no puede superar los 2000 caracteres")
-        String damagesReported
+        String damagesReported,
+
+        @NotNull(message = "Debe indicar si ha entregado las sacas")
+        Boolean sacksReturned
 ) {}

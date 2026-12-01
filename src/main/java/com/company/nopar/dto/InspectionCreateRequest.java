@@ -1,12 +1,14 @@
 package com.company.nopar.dto;
 
+import com.company.nopar.entity.FuelLevel;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 
 /**
  * Parte de inspección completo (parte "data" del multipart): kilómetros, checklist y aceptaciones.
- * El checklist es obligatorio: cada punto se responde expresamente con true o false.
+ * El checklist es obligatorio: cada punto se responde expresamente con true o false. El combustible y las sacas
+ * también se responden siempre (sin valor por defecto) y son solo informativos: no cambian el estado del parte.
  * Conductor, estado, fecha y rutas de las fotos los decide el servidor.
  */
 public record InspectionCreateRequest(
@@ -38,5 +40,11 @@ public record InspectionCreateRequest(
 
         @NotNull(message = "Debe aceptar el compromiso de limpieza")
         @AssertTrue(message = "Debe aceptar el compromiso de limpieza")
-        Boolean acceptedCleanliness
+        Boolean acceptedCleanliness,
+
+        @NotNull(message = "Debe indicar el nivel de combustible")
+        FuelLevel fuelLevel,
+
+        @NotNull(message = "Debe indicar si hay sacas dentro de la furgoneta")
+        Boolean sacksInside
 ) {}

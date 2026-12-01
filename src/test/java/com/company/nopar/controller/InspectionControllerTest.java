@@ -1,5 +1,6 @@
 package com.company.nopar.controller;
 
+import com.company.nopar.entity.FuelLevel;
 import com.company.nopar.entity.InspectionPhotoType;
 import com.company.nopar.entity.User;
 import com.company.nopar.entity.Vehicle;
@@ -26,6 +27,8 @@ import java.nio.charset.StandardCharsets;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -43,13 +46,21 @@ class InspectionControllerTest {
             {"vehicleId": 5, "kilometers": 15000,
              "tiresOk": true, "lightsOk": true, "beaconV16Present": true,
              "damagesReported": "Sin daños",
+             "fuelLevel": "HALF", "sacksInside": false,
              "acceptedExclusiveUse": true, "acceptedLiability": true, "acceptedCleanliness": true}
             """;
 
     private static final String DATA_WITHOUT_LIABILITY = """
             {"vehicleId": 5, "kilometers": 15000,
              "tiresOk": true, "lightsOk": true, "beaconV16Present": true,
+             "fuelLevel": "HALF", "sacksInside": false,
              "acceptedExclusiveUse": true, "acceptedLiability": false, "acceptedCleanliness": true}
+            """;
+
+    private static final String DATA_WITHOUT_FUEL_AND_SACKS = """
+            {"vehicleId": 5, "kilometers": 15000,
+             "tiresOk": true, "lightsOk": true, "beaconV16Present": true,
+             "acceptedExclusiveUse": true, "acceptedLiability": true, "acceptedCleanliness": true}
             """;
 
     private static final String DATA_WITHOUT_CHECKLIST = """
@@ -88,6 +99,30 @@ class InspectionControllerTest {
                 .andExpect(jsonPath("$.odometerPhotoUrl").value("/api/v1/inspections/1/photos/odometer"))
                 .andExpect(jsonPath("$.beaconPhotoUrl").doesNotExist())
                 .andExpect(jsonPath("$..password").isEmpty());
+    }
+
+    @Test
+    void givenSacksInside_whenCreateInspection_thenTheDriverGetsNoPreviousUse() throws Exception {
+        VehicleInspection saved = savedInspection();
+        saved.setFuelLevel(FuelLevel.HALF);
+        saved.setSacksInside(true);
+        saved.setPreviousInspectionId(40L);
+        when(inspectionService.createInspection(any(), any(), any(), any(), any())).thenReturn(saved);
+
+        mockMvc.perform(multipart("/api/v1/inspections")
+                        .file(data(VALID_DATA))
+                        .file(odometerPhoto())
+                        .file(frontPhoto())
+                        .file(leftPhoto())
+                        .file(rightPhoto())
+                        .file(rearPhoto()))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.fuelLevel").value("HALF"))
+                .andExpect(jsonPath("$.sacksInside").value(true))
+                .andExpect(jsonPath("$.previousUse").doesNotExist())
+                .andExpect(jsonPath("$.previousInspectionId").doesNotExist());
+
+        verify(inspectionService, never()).previousInspectionsOf(any());
     }
 
     @Test
@@ -234,6 +269,23 @@ class InspectionControllerTest {
                 .andExpect(jsonPath("$.errors.tiresOk").exists())
                 .andExpect(jsonPath("$.errors.lightsOk").exists())
                 .andExpect(jsonPath("$.errors.beaconV16Present").exists());
+
+        verifyNoInteractions(inspectionService);
+    }
+
+    @Test
+    void givenMissingFuelAndSacks_whenCreateInspection_thenBadRequestWithTheMessageOfEachField() throws Exception {
+        mockMvc.perform(multipart("/api/v1/inspections")
+                        .file(data(DATA_WITHOUT_FUEL_AND_SACKS))
+                        .file(odometerPhoto())
+                        .file(frontPhoto())
+                        .file(leftPhoto())
+                        .file(rightPhoto())
+                        .file(rearPhoto()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.fuelLevel").value("Debe indicar el nivel de combustible"))
+                .andExpect(jsonPath("$.errors.sacksInside")
+                        .value("Debe indicar si hay sacas dentro de la furgoneta"));
 
         verifyNoInteractions(inspectionService);
     }

@@ -77,6 +77,7 @@ class AdminInspectionControllerTest {
                 .andExpect(jsonPath("$.totalElements").value(21));
 
         verify(inspectionService).getInspectionsByStatus(VehicleInspection.InspectionStatus.SUBMITTED, 2, 10);
+        verify(inspectionService).previousInspectionsOf(any());
         verifyNoMoreInteractions(inspectionService);
     }
 

@@ -1,10 +1,13 @@
 package com.company.nopar.dto;
 
+import com.company.nopar.entity.FuelLevel;
 import com.company.nopar.entity.InspectionPhotoType;
 import com.company.nopar.entity.VehicleInspection;
+import com.fasterxml.jackson.annotation.JsonInclude;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Vista pública de una inspección. No expone la entidad User (hash de contraseña, roles)
@@ -23,6 +26,14 @@ import java.util.List;
  * Enlace informativo con el cuadrante: {@code shiftId} es el turno que el conductor tenía ese día al hacer el parte
  * y {@code assignedVehicleMatches} indica si la furgoneta del parte era la asignada en él. Ambos son null si no
  * tenía turno (o si el turno se borró después). Nunca bloquean el parte.
+ *
+ * Combustible y sacas: {@code fuelLevel} y {@code sacksInside} los declara el conductor al coger la furgoneta;
+ * {@code sacksReturned} al finalizar la jornada. Son informativos y null en los partes antiguos.
+ *
+ * {@code previousUse} dice quién tuvo antes la furgoneta y qué declaró al devolverla. Solo lo rellena
+ * {@link #forStaff} (encargados y administradores) y solo cuando el conductor declaró sacas dentro; {@link #from},
+ * que usan los endpoints del conductor, lo deja siempre a null (y la clave no sale en el JSON): un conductor nunca
+ * sabe quién tuvo la furgoneta antes que él.
  */
 public record InspectionResponse(
         Long id,
@@ -53,10 +64,37 @@ public record InspectionResponse(
         String rearPhotoUrl,
         LocalDateTime returnedAt,
         Integer returnKilometers,
-        String returnOdometerPhotoUrl
+        String returnOdometerPhotoUrl,
+        FuelLevel fuelLevel,
+        Boolean sacksInside,
+        Boolean sacksReturned,
+        @JsonInclude(JsonInclude.Include.NON_NULL) PreviousUse previousUse
 ) {
 
+    /** El uso anterior de la furgoneta: quién la tuvo, cuándo la devolvió y si dijo que había entregado las sacas. */
+    public record PreviousUse(String driverUsername, LocalDateTime returnedAt, Boolean sacksReturned) {}
+
+    /** Vista del conductor: sin el uso anterior de la furgoneta. */
     public static InspectionResponse from(VehicleInspection inspection) {
+        return build(inspection, null);
+    }
+
+    /**
+     * Vista del personal (encargados y administradores): añade el uso anterior de la furgoneta cuando el parte lo
+     * referencia y el parte anterior está en {@code previousById} (se carga todo junto con
+     * {@code InspectionService.previousInspectionsOf}). Sin referencia, o con el parte anterior ausente, no falla.
+     */
+    public static InspectionResponse forStaff(VehicleInspection inspection, Map<Long, VehicleInspection> previousById) {
+        Long previousId = inspection.getPreviousInspectionId();
+        VehicleInspection previous = previousId == null ? null : previousById.get(previousId);
+        PreviousUse previousUse = previous == null ? null : new PreviousUse(
+                previous.getDriver() != null ? previous.getDriver().getUsername() : null,
+                previous.getReturnedAt(),
+                previous.getSacksReturned());
+        return build(inspection, previousUse);
+    }
+
+    private static InspectionResponse build(VehicleInspection inspection, PreviousUse previousUse) {
         var vehicle = inspection.getVehicle();
         var driver = inspection.getDriver();
         var reviewer = inspection.getReviewedBy();
@@ -90,7 +128,11 @@ public record InspectionResponse(
                 photoUrl(inspection, InspectionPhotoType.REAR),
                 inspection.getReturnedAt(),
                 inspection.getReturnKilometers(),
-                photoUrl(inspection, InspectionPhotoType.RETURN_ODOMETER)
+                photoUrl(inspection, InspectionPhotoType.RETURN_ODOMETER),
+                inspection.getFuelLevel(),
+                inspection.getSacksInside(),
+                inspection.getSacksReturned(),
+                previousUse
         );
     }
 

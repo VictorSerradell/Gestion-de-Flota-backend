@@ -7,6 +7,7 @@ import com.company.nopar.service.WaveCalledEvent;
 
 import java.time.format.DateTimeFormatter;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
@@ -23,6 +24,7 @@ public record PushNotification(String title, String body, Map<String, String> da
     static final String WAVE_CALL_TYPE = "wave_call";
     static final String CHAT_TYPE = "chat";
     static final String INSPECTION_TYPE = "inspection";
+    static final String REMINDER_TYPE = "reminder";
     /** Debe coincidir con PushChannel.WAVE_CALLS de la app Android. */
     static final String WAVE_CALL_CHANNEL = "nopar_wave_calls";
 
@@ -123,6 +125,33 @@ public record PushNotification(String title, String body, Map<String, String> da
         data.put("type", INSPECTION_TYPE);
         data.put("inspectionId", event.inspectionId().toString());
         return new PushNotification("Parte con avisos", abbreviate(body.toString(), MAX_BODY_CHARS), data);
+    }
+
+    /**
+     * Al conductor que no ha hecho el parte de hoy: qué le falta y la furgoneta de su turno. En data, type =
+     * "reminder" y kind = "missing_inspection"; al abrirla, la app solo se actualiza.
+     */
+    public static PushNotification forMissingInspection(String licensePlate) {
+        return new PushNotification("Te falta el parte de hoy", "Furgoneta " + licensePlate, reminderData("missing_inspection"));
+    }
+
+    /** Al conductor que no ha devuelto la furgoneta: que la devuelva y entregue las sacas. */
+    public static PushNotification forUnreturnedVehicle() {
+        return new PushNotification("Falta finalizar la jornada", "Devuelve la furgoneta y entrega las sacas",
+                reminderData("unreturned_vehicle"));
+    }
+
+    /** A administradores y encargados, una vez al día: las furgonetas que siguen sin devolver (matrícula y conductor). */
+    public static PushNotification forUnreturnedSummary(List<String> lines) {
+        return new PushNotification("Furgonetas sin devolver",
+                abbreviate(String.join(", ", lines), MAX_BODY_CHARS), reminderData("unreturned_summary"));
+    }
+
+    private static Map<String, String> reminderData(String kind) {
+        Map<String, String> data = new LinkedHashMap<>();
+        data.put("type", REMINDER_TYPE);
+        data.put("kind", kind);
+        return data;
     }
 
     /**

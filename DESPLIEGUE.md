@@ -33,6 +33,17 @@ Se guardan en volúmenes de Docker: `db-data` (base de datos), `uploads` (fotos 
 - Los mensajes del chat y sus fotos se borran solos a los 30 días (`CHAT_RETENTION_DAYS`; `0` los conserva siempre).
 - Las fotos de los partes de vehículo (cuentakilómetros, baliza y exteriores) se borran solas a los 12 meses (`INSPECTION_PHOTO_RETENTION_DAYS=365`; `0` las conserva siempre). Cada noche, a las 04:15 (hora de Madrid), se quitan las fotos de los partes con más de 365 días. El parte no se borra: kilómetros, daños y estado se conservan; solo desaparecen las imágenes (la API devuelve 404 al pedirlas). Para quedarte con una foto concreta (por ejemplo, un daño en disputa), descárgala antes de que cumpla el año.
 
+## Recordatorios de partes
+
+Cada 5 minutos el backend revisa el cuadrante de hoy y envía notificaciones push (hace falta tener activadas las notificaciones, ver «Notificaciones push»):
+
+- Al conductor con turno que no ha hecho el parte, 15 minutos después de la hora de su ola (o de que se añadiera el turno, si fue más tarde). Un solo aviso por turno y día.
+- A partir de las 20:00, al conductor que no ha devuelto la furgoneta, y un único resumen al día a administradores y encargados con las matrículas sin devolver.
+
+Se ajustan en `application.yaml` (`application.inspection.reminders.*`): `cron`, `zone`, `missing-grace-minutes` y `unreturned-after`; con `cron: "-"` quedan desactivados. Cada aviso se anota en la tabla `reminders_sent`, así que reiniciar el backend o tener dos instancias no los repite. El panel de la app (inicio de encargados) enseña lo mismo en vivo, con o sin push.
+
+**Al actualizar:** el parte matutino y la devolución ahora exigen respuesta de combustible y sacas (campos `fuelLevel`, `sacksInside` y `sacksReturned`). Una app antigua recibe un 400 al enviarlos sin ellos, y con unos 60 móviles no se actualizan todos a la vez. El orden seguro es: primero reparte la nueva APK, y cuando los conductores la tengan, despliega el backend (mejor fuera del horario de olas). La APK nueva con el backend antiguo funciona: el servidor ignora los campos que no conoce y las tarjetas de «sin parte» y «sin devolver» simplemente no salen hasta que se despliegue.
+
 ## Seguridad de las cuentas
 
 - **Intentos de login:** tras 5 contraseñas equivocadas de un mismo usuario desde una misma IP, ese usuario queda bloqueado 15 minutos en esa IP (la app muestra cuánto esperar); también se frena a quien prueba un mismo usuario desde muchas IP (20 fallos) o muchos usuarios desde una IP (50 fallos). Lo borra un inicio de sesión correcto. Los contadores viven en memoria: reiniciar el backend los borra. `LOGIN_RATE_LIMIT_ENABLED=false` lo apaga (solo para depurar).

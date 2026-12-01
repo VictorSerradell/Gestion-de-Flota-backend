@@ -46,6 +46,8 @@ public class DispatchInspectionController {
         Page<VehicleInspection> inspections = status != null
                 ? inspectionService.getInspectionsByStatus(status, page, size)
                 : inspectionService.getAllInspections(page, size);
-        return ResponseEntity.ok(PageResponse.of(inspections, InspectionResponse::from));
+        // el personal ve, además, quién tuvo antes la furgoneta cuando el conductor declaró sacas dentro
+        var previous = inspectionService.previousInspectionsOf(inspections.getContent());
+        return ResponseEntity.ok(PageResponse.of(inspections, i -> InspectionResponse.forStaff(i, previous)));
     }
 }

@@ -38,7 +38,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class VehicleReturnControllerTest {
 
     private static final String RETURN_URL = "/api/v1/fleet/vehicles/5/return";
-    private static final String VALID_BODY = "{\"kilometers\": 15200}";
+    private static final String VALID_BODY = "{\"kilometers\": 15200, \"sacksReturned\": true}";
 
     @Autowired
     private MockMvc mockMvc;
@@ -70,12 +70,12 @@ class VehicleReturnControllerTest {
         when(vehicleReturnService.returnVehicle(eq(5L), any(), any(), any())).thenReturn(savedReturn());
 
         mockMvc.perform(multipart(RETURN_URL)
-                        .file(data("{\"kilometers\": 15200, \"damagesReported\": \"Espejo roto\"}"))
+                        .file(data("{\"kilometers\": 15200, \"damagesReported\": \"Espejo roto\", \"sacksReturned\": true}"))
                         .file(odometerPhoto()))
                 .andExpect(status().isCreated());
 
         verify(vehicleReturnService).returnVehicle(
-                eq(5L), eq(new VehicleReturnRequest(15200, "Espejo roto")),
+                eq(5L), eq(new VehicleReturnRequest(15200, "Espejo roto", true)),
                 argThat(photo -> "vuelta.jpg".equals(photo.getOriginalFilename())), any());
     }
 
@@ -85,6 +85,15 @@ class VehicleReturnControllerTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.title").value("Datos no válidos"))
                 .andExpect(jsonPath("$.errors.kilometers").value("Los kilómetros son obligatorios"));
+
+        verifyNoInteractions(vehicleReturnService);
+    }
+
+    @Test
+    void givenNoSacksAnswer_whenReturnVehicle_thenBadRequestWithTheMessage() throws Exception {
+        mockMvc.perform(multipart(RETURN_URL).file(data("{\"kilometers\": 15200}")).file(odometerPhoto()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.sacksReturned").value("Debe indicar si ha entregado las sacas"));
 
         verifyNoInteractions(vehicleReturnService);
     }

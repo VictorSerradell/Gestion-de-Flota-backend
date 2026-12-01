@@ -27,8 +27,13 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -57,6 +62,10 @@ public class InspectionService {
      *
      * Si el conductor tiene turno ese día, el parte lo enlaza y anota si la furgoneta es la asignada. Es solo
      * informativo: un parte de otra furgoneta, o de un conductor sin turno, se acepta igual.
+     *
+     * El combustible y las sacas también son informativos: no cambian el estado del parte, no avisan a nadie y no
+     * tocan el estado de la furgoneta. Si el conductor declara sacas dentro, se guarda el id del parte anterior de la
+     * furgoneta (si lo hay) para que los encargados vean quién las dejó.
      */
     @Transactional
     public VehicleInspection createInspection(
@@ -120,6 +129,13 @@ public class InspectionService {
         inspection.setExteriorRightPhotoPath(rightPath);
         inspection.setExteriorRearPhotoPath(rearPath);
         inspection.setDamagesReported(request.damagesReported());
+        inspection.setFuelLevel(request.fuelLevel());
+        inspection.setSacksInside(request.sacksInside());
+        if (Boolean.TRUE.equals(request.sacksInside())) {
+            // Había sacas dentro: se guarda el parte anterior de la furgoneta para que un encargado vea quién las dejó
+            inspectionRepository.findFirstByVehicleIdOrderByInspectionDateDescIdDesc(vehicle.getId())
+                    .ifPresent(previous -> inspection.setPreviousInspectionId(previous.getId()));
+        }
         inspection.setAcceptedExclusiveUse(request.acceptedExclusiveUse());
         inspection.setAcceptedLiability(request.acceptedLiability());
         inspection.setAcceptedCleanliness(request.acceptedCleanliness());
@@ -222,6 +238,24 @@ public class InspectionService {
     @Transactional(readOnly = true)
     public Page<VehicleInspection> getInspectionsByStatus(VehicleInspection.InspectionStatus status, int page, int size) {
         return inspectionRepository.findByStatus(status, newestFirst(page, size));
+    }
+
+    /**
+     * Los partes anteriores que referencian los partes dados (los de una página de listado), por id y con su
+     * conductor, en una sola consulta. Es lo que necesitan los encargados y los administradores para ver quién tuvo
+     * antes la furgoneta; los endpoints del conductor no lo llaman. Sin ninguna referencia no consulta nada.
+     */
+    @Transactional(readOnly = true)
+    public Map<Long, VehicleInspection> previousInspectionsOf(Collection<VehicleInspection> inspections) {
+        Set<Long> ids = inspections.stream()
+                .map(VehicleInspection::getPreviousInspectionId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        return inspectionRepository.findWithDetailsByIdIn(ids).stream()
+                .collect(Collectors.toMap(VehicleInspection::getId, Function.identity()));
     }
 
     private static void requireAuthorOrStaff(VehicleInspection inspection, User actor) {

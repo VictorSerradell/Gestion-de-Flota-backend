@@ -19,8 +19,11 @@ import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -97,6 +100,29 @@ class DispatchInspectionControllerTest {
     }
 
     @Test
+    void givenSacksInside_whenAManagerGetsInspections_thenPreviousUseIsShown() throws Exception {
+        VehicleInspection current = inspection(InspectionStatus.APPROVED);
+        current.setSacksInside(true);
+        current.setPreviousInspectionId(40L);
+        VehicleInspection previous = inspection(InspectionStatus.APPROVED);
+        previous.setId(40L);
+        previous.setDriver(newUser(9L, "pedro", User.Role.DRIVER));
+        previous.setReturnedAt(LocalDateTime.of(2026, 11, 30, 19, 40));
+        previous.setSacksReturned(false);
+        when(inspectionService.getAllInspections(0, 20))
+                .thenReturn(new PageImpl<>(List.of(current), PageRequest.of(0, 20), 1));
+        when(inspectionService.previousInspectionsOf(any())).thenReturn(Map.of(40L, previous));
+
+        mockMvc.perform(get(URL).with(user(newUser(5L, "encargado1", User.Role.MANAGER))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].sacksInside").value(true))
+                .andExpect(jsonPath("$.content[0].previousUse.driverUsername").value("pedro"))
+                .andExpect(jsonPath("$.content[0].previousUse.sacksReturned").value(false))
+                .andExpect(jsonPath("$.content[0].previousUse.returnedAt").exists())
+                .andExpect(jsonPath("$..password").isEmpty());
+    }
+
+    @Test
     void givenAnAdmin_whenGetInspectionsWithAStatus_thenOnlyThatStatusIsAskedFor() throws Exception {
         when(inspectionService.getInspectionsByStatus(InspectionStatus.REJECTED, 1, 50))
                 .thenReturn(new PageImpl<>(List.of(inspection(InspectionStatus.REJECTED)), PageRequest.of(1, 50), 51));
@@ -108,6 +134,7 @@ class DispatchInspectionControllerTest {
                 .andExpect(jsonPath("$.totalElements").value(51));
 
         verify(inspectionService).getInspectionsByStatus(InspectionStatus.REJECTED, 1, 50);
+        verify(inspectionService).previousInspectionsOf(any());
         verifyNoMoreInteractions(inspectionService);
     }
 

@@ -15,6 +15,7 @@ import com.company.nopar.dto.VehicleReturnRequest;
 import com.company.nopar.dto.VehicleReturnResponse;
 import com.company.nopar.entity.Announcement;
 import com.company.nopar.entity.DeviceToken;
+import com.company.nopar.entity.FuelLevel;
 import com.company.nopar.entity.RefreshToken;
 import com.company.nopar.entity.ShiftAssignment;
 import com.company.nopar.entity.User;
@@ -127,7 +128,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * Prueba de integración contra un PostgreSQL real levantado con Testcontainers (hace falta Docker en marcha).
  *
  * Lo que no pueden comprobar los tests con mocks:
- * - que Flyway construye el esquema completo (de V1 a V16) sobre una base de datos vacía y que Hibernate
+ * - que Flyway construye el esquema completo (de V1 a V17) sobre una base de datos vacía y que Hibernate
  *   (ddl-auto: validate) acepta ese esquema: si un nombre de columna no coincide, el contexto ni arranca;
  * - que los listados paginados se convierten a respuestas FUERA de la transacción, como hace el controlador con
  *   open-in-view desactivado, sin LazyInitializationException y sin una consulta extra por inspección (N+1);
@@ -146,6 +147,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "application.push.fcm.enabled=false",
         // El reseteo nocturno no debe dispararse durante los tests: se invoca a mano
         "application.fleet.nightly-reset.cron=-",
+        // Los recordatorios de partes tampoco: el job no debe enviar nada solo durante los tests
+        "application.inspection.reminders.cron=-",
         "application.security.refresh-token-cleanup.cron=-"
 })
 @AutoConfigureMockMvc
@@ -286,7 +289,7 @@ class PostgresIntegrationTest {
         List<String> uniques = jdbc.queryForList(
                 "select conname from pg_constraint where contype = 'u'", String.class);
 
-        assertThat(applied).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16");
+        assertThat(applied).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17");
         assertThat(indexes).contains(
                 "idx_vehicle_inspections_vehicle_date",
                 "idx_vehicle_inspections_driver_date",
@@ -503,7 +506,8 @@ class PostgresIntegrationTest {
         User driver = saveUser("driver1", User.Role.DRIVER);
         Vehicle van = saveVehicle("1111AAA", 5000);
         InspectionCreateRequest rollback =
-                new InspectionCreateRequest(van.getId(), 4999, true, true, true, null, true, true, true);
+                new InspectionCreateRequest(
+                        van.getId(), 4999, true, true, true, null, true, true, true, FuelLevel.HALF, false);
 
         assertThatThrownBy(() -> inspectionService.createInspection(rollback, odometerPhoto(), null, exteriorPhotos(), driver))
                 .isInstanceOf(InvalidKilometersException.class);
@@ -545,6 +549,59 @@ class PostgresIntegrationTest {
     // ------------------------------------------------------------------ devolución del vehículo y reseteo nocturno
 
     @Test
+    void givenOpenReturnedRejectedAndTakenOverVans_whenFindOpenBetween_thenOnlyTheHolderParteOfVansInUse() {
+        User driver1 = saveUser("driver1", User.Role.DRIVER);
+        User driver2 = saveUser("driver2", User.Role.DRIVER);
+        User driver3 = saveUser("driver3", User.Role.DRIVER);
+        User driver4 = saveUser("driver4", User.Role.DRIVER);
+        User driver5 = saveUser("driver5", User.Role.DRIVER);
+        User admin = saveUser("admin1", User.Role.ADMIN);
+
+        // abierto: en uso y sin devolver
+        report(saveVehicle("1111AAA", 1000), driver1, 1100, null);
+        // devuelto: AVAILABLE y con returnedAt
+        Vehicle returned = saveVehicle("2222BBB", 1000);
+        report(returned, driver2, 1100, null);
+        vehicleReturnService.returnVehicle(
+                returned.getId(), new VehicleReturnRequest(1150, null, true), odometerPhoto(), driver2);
+        // rechazado: el parte queda abierto pero la furgoneta está en MAINTENANCE
+        Vehicle rejected = saveVehicle("3333CCC", 1000);
+        VehicleInspection bad = report(rejected, driver3, 1100, "Golpe en el lateral");
+        inspectionService.reviewInspection(bad.getId(), Decision.REJECTED, admin);
+        // relevo: el primer parte se quedó abierto y otro conductor cogió después la misma furgoneta
+        Vehicle taken = saveVehicle("4444DDD", 1000);
+        report(taken, driver4, 1100, null);
+        report(taken, driver5, 1200, null);
+
+        LocalDateTime from = LocalDate.now().atStartOfDay();
+        List<VehicleInspection> open = inspectionRepository.findOpenBetween(
+                from, from.plusDays(1), Vehicle.VehicleStatus.IN_USE);
+
+        // fuera de la transacción: el grafo trae furgoneta y conductor
+        assertThat(open)
+                .extracting(i -> i.getVehicle().getLicensePlate() + ":" + i.getDriver().getUsername())
+                .containsExactlyInAnyOrder("1111AAA:driver1", "4444DDD:driver5");
+    }
+
+    @Test
+    void givenSeveralPartesToday_whenFindDriverIdsWithInspectionBetween_thenDistinctDriversOfThatDay() {
+        User driver1 = saveUser("driver1", User.Role.DRIVER);
+        User driver2 = saveUser("driver2", User.Role.DRIVER);
+        saveUser("driver3", User.Role.DRIVER);
+        Vehicle van = saveVehicle("1111AAA", 1000);
+        Vehicle otherVan = saveVehicle("2222BBB", 1000);
+        report(van, driver1, 1100, null);
+        report(otherVan, driver1, 1100, null);
+        VehicleInspection yesterday = report(saveVehicle("3333CCC", 1000), driver2, 1100, null);
+        setInspectionDate(new JdbcTemplate(dataSource), yesterday, LocalDate.now().minusDays(1).atTime(9, 0));
+
+        LocalDateTime from = LocalDate.now().atStartOfDay();
+        List<Long> ids = inspectionRepository.findDriverIdsWithInspectionBetween(from, from.plusDays(1));
+
+        assertThat(ids).containsExactly(driver1.getId());
+    }
+
+    @Test
     void theDriverReturnsTheVehicleAndTheReturnIsStored() {
         User driver = saveUser("driver1", User.Role.DRIVER);
         Vehicle van = saveVehicle("1111AAA", 1000);
@@ -552,7 +609,7 @@ class PostgresIntegrationTest {
         assertThat(statusOf(van)).isEqualTo(Vehicle.VehicleStatus.IN_USE);
 
         VehicleReturn saved = vehicleReturnService.returnVehicle(
-                van.getId(), new VehicleReturnRequest(1180, null), odometerPhoto(), driver);
+                van.getId(), new VehicleReturnRequest(1180, null, true), odometerPhoto(), driver);
         VehicleReturnResponse response = VehicleReturnResponse.from(saved); // fuera de la transacción
 
         assertThat(response.vehicleLicensePlate()).isEqualTo("1111AAA");
@@ -572,7 +629,7 @@ class PostgresIntegrationTest {
 
         // Devolverlo otra vez (p. ej. un doble toque en el móvil) no crea una segunda devolución
         assertThatThrownBy(() -> vehicleReturnService.returnVehicle(
-                van.getId(), new VehicleReturnRequest(1180, null), odometerPhoto(), driver))
+                van.getId(), new VehicleReturnRequest(1180, null, true), odometerPhoto(), driver))
                 .isInstanceOf(InvalidStateException.class);
         assertThat(vehicleReturnRepository.count()).isEqualTo(1);
     }
@@ -583,7 +640,7 @@ class PostgresIntegrationTest {
         Vehicle van = saveVehicle("1111AAA", 1000);
         report(van, driver, 1100, null);
 
-        vehicleReturnService.returnVehicle(van.getId(), new VehicleReturnRequest(1150, "Espejo roto"), odometerPhoto(), driver);
+        vehicleReturnService.returnVehicle(van.getId(), new VehicleReturnRequest(1150, "Espejo roto", true), odometerPhoto(), driver);
 
         assertThat(statusOf(van)).isEqualTo(Vehicle.VehicleStatus.MAINTENANCE);
         assertThat(vehicleReturnRepository.findAll())
@@ -598,7 +655,7 @@ class PostgresIntegrationTest {
         User admin = saveUser("admin1", User.Role.ADMIN);
         Vehicle van = saveVehicle("1111AAA", 1000);
         report(van, driver, 1100, null);
-        VehicleReturnRequest request = new VehicleReturnRequest(1150, null);
+        VehicleReturnRequest request = new VehicleReturnRequest(1150, null, true);
 
         assertThatThrownBy(() -> vehicleReturnService.returnVehicle(van.getId(), request, odometerPhoto(), other))
                 .isInstanceOf(AccessDeniedException.class);
@@ -621,7 +678,7 @@ class PostgresIntegrationTest {
         VehicleInspection report = report(van, driver, 1100, null);
         String returnUrl = "/api/v1/fleet/vehicles/{id}/return";
         MockMultipartFile data = new MockMultipartFile("data", "", MediaType.APPLICATION_JSON_VALUE,
-                "{\"kilometers\": 1180}".getBytes(StandardCharsets.UTF_8));
+                "{\"kilometers\": 1180, \"sacksReturned\": true}".getBytes(StandardCharsets.UTF_8));
 
         mockMvc.perform(multipart(returnUrl, van.getId()).file(data).file(odometerPhoto()))
                 .andExpect(status().isUnauthorized());
@@ -2056,7 +2113,7 @@ class PostgresIntegrationTest {
         Vehicle oldVan = saveVehicle("1111AAA", 1000);
         VehicleInspection old = report(oldVan, driver, 1100, "Golpe en el paragolpes");
         // La vuelta a base añade al parte la foto del cuentakilómetros final: también se retira; los km finales se conservan
-        vehicleReturnService.returnVehicle(oldVan.getId(), new VehicleReturnRequest(1150, null), odometerPhoto(), driver);
+        vehicleReturnService.returnVehicle(oldVan.getId(), new VehicleReturnRequest(1150, null, true), odometerPhoto(), driver);
         VehicleInspection limit = report(saveVehicle("2222BBB", 2000), driver, 2100, null);
         VehicleInspection recent = report(saveVehicle("3333CCC", 3000), driver, 3100, null);
 
@@ -2655,7 +2712,7 @@ class PostgresIntegrationTest {
     /** Parte matutino con el checklist completo; con daños queda SUBMITTED y sin ellos, APPROVED. */
     private VehicleInspection report(Vehicle vehicle, User driver, int kilometers, String damages) {
         InspectionCreateRequest request = new InspectionCreateRequest(
-                vehicle.getId(), kilometers, true, true, true, damages, true, true, true);
+                vehicle.getId(), kilometers, true, true, true, damages, true, true, true, FuelLevel.HALF, false);
         return inspectionService.createInspection(request, odometerPhoto(), null, exteriorPhotos(), driver);
     }
 

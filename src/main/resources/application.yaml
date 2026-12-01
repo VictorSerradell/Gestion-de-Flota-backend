@@ -75,6 +75,16 @@ application:
       days: ${INSPECTION_PHOTO_RETENTION_DAYS:365}
       cron: "0 15 4 * * *"
       zone: Europe/Madrid
+    reminders:
+      # Recordatorios push de los partes: al conductor que no ha hecho el parte de hoy y al que no ha devuelto la
+      # furgoneta, y un resumen diario de las sin devolver a administradores y encargados. Cron de 6 campos (segundos
+      # incluidos) en la zona indicada; "-" lo desactiva
+      cron: "0 */5 * * * *"
+      zone: Europe/Madrid
+      # Minutos que se esperan, desde la hora de la ola (o desde que se añadió el turno), antes de avisar de que falta el parte
+      missing-grace-minutes: 15
+      # A partir de esta hora (HH:mm, en la zona de arriba) se avisa de las furgonetas sin devolver
+      unreturned-after: "20:00"
   fleet:
     nightly-reset:
       # Red de seguridad: a esta hora los vehículos que siguen IN_USE (nadie los devolvió) pasan a AVAILABLE.

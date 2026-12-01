@@ -84,6 +84,23 @@ public class VehicleInspection {
     @Column(name = "matches_assigned_vehicle")
     private Boolean matchesAssignedVehicle;
 
+    // Combustible y sacas (V17): lo declara el conductor y es solo informativo. Nulos en los partes antiguos
+    @Enumerated(EnumType.STRING)
+    @Column(name = "fuel_level")
+    private FuelLevel fuelLevel;
+
+    /** true si al coger la furgoneta había sacas dentro. */
+    @Column(name = "sacks_inside")
+    private Boolean sacksInside;
+
+    /** Se declara al finalizar la jornada: true si entregó las sacas en la base. */
+    @Column(name = "sacks_returned")
+    private Boolean sacksReturned;
+
+    /** El parte anterior de la misma furgoneta; solo se guarda cuando había sacas dentro. */
+    @Column(name = "previous_inspection_id")
+    private Long previousInspectionId;
+
     public enum InspectionStatus {
         SUBMITTED, APPROVED, REJECTED
     }
@@ -172,4 +189,16 @@ public class VehicleInspection {
 
     public Boolean getMatchesAssignedVehicle() { return matchesAssignedVehicle; }
     public void setMatchesAssignedVehicle(Boolean matchesAssignedVehicle) { this.matchesAssignedVehicle = matchesAssignedVehicle; }
+
+    public FuelLevel getFuelLevel() { return fuelLevel; }
+    public void setFuelLevel(FuelLevel fuelLevel) { this.fuelLevel = fuelLevel; }
+
+    public Boolean getSacksInside() { return sacksInside; }
+    public void setSacksInside(Boolean sacksInside) { this.sacksInside = sacksInside; }
+
+    public Boolean getSacksReturned() { return sacksReturned; }
+    public void setSacksReturned(Boolean sacksReturned) { this.sacksReturned = sacksReturned; }
+
+    public Long getPreviousInspectionId() { return previousInspectionId; }
+    public void setPreviousInspectionId(Long previousInspectionId) { this.previousInspectionId = previousInspectionId; }
 }

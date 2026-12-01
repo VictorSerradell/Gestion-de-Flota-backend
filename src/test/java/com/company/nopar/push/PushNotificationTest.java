@@ -208,4 +208,49 @@ class PushNotificationTest {
         assertThat(PushNotification.forAnnouncement(5L, "Lockers", "Texto").androidChannelId()).isNull();
         assertThat(new PushNotification("Titulo", "Cuerpo", null).androidChannelId()).isNull();
     }
+
+    // ------------------------------------------------------------ recordatorios
+
+    @Test
+    void givenAVan_whenForMissingInspection_thenTheBodyNamesItAndTheDataIsAReminder() {
+        PushNotification notification = PushNotification.forMissingInspection("1234ABC");
+
+        assertThat(notification.title()).isEqualTo("Te falta el parte de hoy");
+        assertThat(notification.body()).isEqualTo("Furgoneta 1234ABC");
+        assertThat(notification.data()).containsExactlyInAnyOrderEntriesOf(
+                Map.of("type", "reminder", "kind", "missing_inspection"));
+        assertThat(notification.androidChannelId()).isNull();
+    }
+
+    @Test
+    void whenForUnreturnedVehicle_thenItAsksToReturnTheVanAndHandInTheSacks() {
+        PushNotification notification = PushNotification.forUnreturnedVehicle();
+
+        assertThat(notification.title()).isEqualTo("Falta finalizar la jornada");
+        assertThat(notification.body()).isEqualTo("Devuelve la furgoneta y entrega las sacas");
+        assertThat(notification.data()).containsExactlyInAnyOrderEntriesOf(
+                Map.of("type", "reminder", "kind", "unreturned_vehicle"));
+    }
+
+    @Test
+    void givenSeveralVans_whenForUnreturnedSummary_thenOneLineWithAllOfThem() {
+        PushNotification notification =
+                PushNotification.forUnreturnedSummary(List.of("1234ABC (pedro)", "5678DEF (ana)"));
+
+        assertThat(notification.title()).isEqualTo("Furgonetas sin devolver");
+        assertThat(notification.body()).isEqualTo("1234ABC (pedro), 5678DEF (ana)");
+        assertThat(notification.data()).containsExactlyInAnyOrderEntriesOf(
+                Map.of("type", "reminder", "kind", "unreturned_summary"));
+    }
+
+    @Test
+    void givenManyVans_whenForUnreturnedSummary_thenTheBodyIsCutAtTheLimit() {
+        List<String> lines = java.util.stream.IntStream.range(0, 30).mapToObj(i -> "1234ABC (conductor" + i + ")").toList();
+
+        PushNotification notification = PushNotification.forUnreturnedSummary(lines);
+
+        assertThat(notification.body().codePointCount(0, notification.body().length()))
+                .isLessThanOrEqualTo(PushNotification.MAX_BODY_CHARS);
+        assertThat(notification.body()).endsWith("…");
+    }
 }

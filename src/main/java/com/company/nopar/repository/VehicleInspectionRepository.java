@@ -1,5 +1,6 @@
 package com.company.nopar.repository;
 
+import com.company.nopar.entity.Vehicle;
 import com.company.nopar.entity.VehicleInspection;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -11,6 +12,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -41,6 +43,33 @@ public interface VehicleInspectionRepository extends JpaRepository<VehicleInspec
     /** El último parte de un vehículo: su conductor es quien lo tiene (y puede devolverlo). */
     @EntityGraph(VehicleInspection.WITH_DETAILS)
     Optional<VehicleInspection> findFirstByVehicleIdOrderByInspectionDateDescIdDesc(Long vehicleId);
+
+    /** Varios partes de golpe (los «partes anteriores» de una página de listado), con su conductor. */
+    @EntityGraph(VehicleInspection.WITH_DETAILS)
+    List<VehicleInspection> findWithDetailsByIdIn(Collection<Long> ids);
+
+    /** Los conductores que han hecho algún parte en un intervalo de fechas (los de un día, para saber quién falta). */
+    @Query("select distinct i.driver.id from VehicleInspection i "
+            + "where i.inspectionDate >= :from and i.inspectionDate < :to")
+    List<Long> findDriverIdsWithInspectionBetween(
+            @Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
+
+    /**
+     * Los partes del intervalo que siguen sin devolver, solo si la furgoneta sigue en el estado dado (IN_USE: una
+     * devuelta está AVAILABLE y una rechazada, en MAINTENANCE) y solo el último parte de cada furgoneta: si otro
+     * conductor la cogió después, el primer parte ya no es de quien la tiene.
+     */
+    @EntityGraph(VehicleInspection.WITH_DETAILS)
+    @Query("select i from VehicleInspection i "
+            + "where i.inspectionDate >= :from and i.inspectionDate < :to "
+            + "and i.returnedAt is null and i.vehicle.status = :status "
+            + "and not exists (select 1 from VehicleInspection later where later.vehicle = i.vehicle "
+            + "and (later.inspectionDate > i.inspectionDate "
+            + "or (later.inspectionDate = i.inspectionDate and later.id > i.id))) "
+            + "order by i.inspectionDate")
+    List<VehicleInspection> findOpenBetween(
+            @Param("from") LocalDateTime from, @Param("to") LocalDateTime to,
+            @Param("status") Vehicle.VehicleStatus status);
 
     boolean existsByVehicleId(Long vehicleId);
 

@@ -24,6 +24,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
+
 /** Bajo /api/v1/admin: SecurityConfig lo reserva al rol ADMIN. */
 @Tag(name = "Administración", description = "Operaciones reservadas al rol ADMIN")
 @RestController
@@ -47,7 +49,8 @@ public class AdminInspectionController {
         Page<VehicleInspection> inspections = status != null
                 ? inspectionService.getInspectionsByStatus(status, page, size)
                 : inspectionService.getAllInspections(page, size);
-        return ResponseEntity.ok(PageResponse.of(inspections, InspectionResponse::from));
+        var previous = inspectionService.previousInspectionsOf(inspections.getContent());
+        return ResponseEntity.ok(PageResponse.of(inspections, i -> InspectionResponse.forStaff(i, previous)));
     }
 
     /** Aprueba o rechaza una inspección pendiente (SUBMITTED). Queda constancia de quién y cuándo. */
@@ -62,6 +65,7 @@ public class AdminInspectionController {
             @AuthenticationPrincipal User currentAdmin
     ) {
         VehicleInspection reviewed = inspectionService.reviewInspection(id, request.decision(), currentAdmin);
-        return ResponseEntity.ok(InspectionResponse.from(reviewed));
+        var previous = inspectionService.previousInspectionsOf(List.of(reviewed));
+        return ResponseEntity.ok(InspectionResponse.forStaff(reviewed, previous));
     }
 }

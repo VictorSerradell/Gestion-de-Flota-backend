@@ -2,6 +2,7 @@ package com.company.nopar.service;
 
 import com.company.nopar.dto.InspectionCreateRequest;
 import com.company.nopar.dto.InspectionReviewRequest.Decision;
+import com.company.nopar.entity.FuelLevel;
 import com.company.nopar.entity.InspectionPhotoType;
 import com.company.nopar.entity.ShiftAssignment;
 import com.company.nopar.entity.User;
@@ -38,7 +39,9 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -277,11 +280,93 @@ class InspectionServiceTest {
         assertThat(result.getStatus()).isEqualTo(InspectionStatus.APPROVED);
     }
 
+    // ------------------------------------------------------------ combustible y sacas
+
+    @Test
+    void givenFuelAndSacksOnly_whenCreateInspection_thenApprovedAndNoEvent() {
+        stubPersistableInspection();
+
+        VehicleInspection result = inspectionService.createInspection(
+                requestWith(FuelLevel.RESERVE, false), odometer, null, exterior, driver);
+
+        // el combustible y las sacas son informativos: ni dejan el parte en revisión ni avisan a nadie
+        assertThat(result.getStatus()).isEqualTo(InspectionStatus.APPROVED);
+        assertThat(result.getFuelLevel()).isEqualTo(FuelLevel.RESERVE);
+        assertThat(result.getSacksInside()).isFalse();
+        assertThat(result.getSacksReturned()).isNull();
+        assertThat(result.getPreviousInspectionId()).isNull();
+        verifyNoInteractions(eventPublisher);
+    }
+
+    @Test
+    void givenSacksInside_whenCreateInspection_thenKeepsThePreviousInspectionIdAndStaysApproved() {
+        stubPersistableInspection();
+        when(inspectionRepository.findFirstByVehicleIdOrderByInspectionDateDescIdDesc(5L))
+                .thenReturn(Optional.of(inspection(40L, InspectionStatus.APPROVED)));
+
+        VehicleInspection result = inspectionService.createInspection(
+                requestWith(FuelLevel.FULL, true), odometer, null, exterior, driver);
+
+        assertThat(result.getSacksInside()).isTrue();
+        assertThat(result.getPreviousInspectionId()).isEqualTo(40L);
+        assertThat(result.getStatus()).isEqualTo(InspectionStatus.APPROVED);
+        verifyNoInteractions(eventPublisher);
+    }
+
+    @Test
+    void givenSacksInsideAndNoPreviousInspection_whenCreateInspection_thenPreviousIdIsNull() {
+        stubPersistableInspection();
+        when(inspectionRepository.findFirstByVehicleIdOrderByInspectionDateDescIdDesc(5L))
+                .thenReturn(Optional.empty());
+
+        VehicleInspection result = inspectionService.createInspection(
+                requestWith(FuelLevel.QUARTER, true), odometer, null, exterior, driver);
+
+        assertThat(result.getSacksInside()).isTrue();
+        assertThat(result.getPreviousInspectionId()).isNull();
+    }
+
+    @Test
+    void givenNoSacksInside_whenCreateInspection_thenDoesNotLookForThePreviousInspection() {
+        stubPersistableInspection();
+
+        inspectionService.createInspection(
+                requestWith(FuelLevel.HALF, false), odometer, null, exterior, driver);
+
+        verify(inspectionRepository, never()).findFirstByVehicleIdOrderByInspectionDateDescIdDesc(any());
+    }
+
+    // ------------------------------------------------------------ parte anterior (solo para el personal)
+
+    @Test
+    void givenInspectionsWithAndWithoutPrevious_whenPreviousInspectionsOf_thenLoadsOnlyTheReferencedOnesInOneQuery() {
+        VehicleInspection withPrevious = inspection(41L, InspectionStatus.APPROVED);
+        withPrevious.setPreviousInspectionId(40L);
+        VehicleInspection without = inspection(42L, InspectionStatus.APPROVED);
+        VehicleInspection previous = inspection(40L, InspectionStatus.APPROVED);
+        when(inspectionRepository.findWithDetailsByIdIn(Set.of(40L))).thenReturn(List.of(previous));
+
+        Map<Long, VehicleInspection> result = inspectionService.previousInspectionsOf(List.of(withPrevious, without));
+
+        assertThat(result).containsOnlyKeys(40L);
+        assertThat(result.get(40L)).isSameAs(previous);
+    }
+
+    @Test
+    void givenNoReferencedPrevious_whenPreviousInspectionsOf_thenEmptyAndNoQuery() {
+        Map<Long, VehicleInspection> result =
+                inspectionService.previousInspectionsOf(List.of(inspection(42L, InspectionStatus.APPROVED)));
+
+        assertThat(result).isEmpty();
+        verify(inspectionRepository, never()).findWithDetailsByIdIn(any());
+    }
+
     @Test
     void givenKilometersBelowTheRegisteredOnes_whenCreateInspection_thenInvalidKilometersAndNothingStored() {
         when(vehicleRepository.findById(5L)).thenReturn(Optional.of(vehicle())); // 15000 km registrados
         InspectionCreateRequest rollback =
-                new InspectionCreateRequest(5L, 14999, true, true, true, null, true, true, true);
+                new InspectionCreateRequest(
+                        5L, 14999, true, true, true, null, true, true, true, FuelLevel.HALF, false);
 
         assertThatThrownBy(() -> inspectionService.createInspection(rollback, odometer, null, exterior, driver))
                 .isInstanceOf(InvalidKilometersException.class)
@@ -299,7 +384,8 @@ class InspectionServiceTest {
         when(fileStorageService.storeFile(odometer)).thenReturn("odo.jpg");
         when(inspectionRepository.save(any(VehicleInspection.class))).thenAnswer(call -> call.getArgument(0));
         InspectionCreateRequest sameKilometers =
-                new InspectionCreateRequest(5L, 15000, true, true, true, null, true, true, true);
+                new InspectionCreateRequest(
+                        5L, 15000, true, true, true, null, true, true, true, FuelLevel.HALF, false);
 
         VehicleInspection result = inspectionService.createInspection(sameKilometers, odometer, null, exterior, driver);
 
@@ -701,7 +787,14 @@ class InspectionServiceTest {
     private static InspectionCreateRequest request(
             Long vehicleId, boolean tiresOk, boolean lightsOk, boolean beaconV16Present, String damagesReported) {
         return new InspectionCreateRequest(
-                vehicleId, 20000, tiresOk, lightsOk, beaconV16Present, damagesReported, true, true, true);
+                vehicleId, 20000, tiresOk, lightsOk, beaconV16Present, damagesReported, true, true, true,
+                FuelLevel.HALF, false);
+    }
+
+    /** Parte del vehículo 5 con el checklist correcto y sin daños: solo cambian el combustible y las sacas. */
+    private static InspectionCreateRequest requestWith(FuelLevel fuelLevel, boolean sacksInside) {
+        return new InspectionCreateRequest(
+                5L, 20000, true, true, true, null, true, true, true, fuelLevel, sacksInside);
     }
 
     /** Lo mínimo para que createInspection llegue hasta el final con el vehículo 5 y la foto del cuentakilómetros. */
