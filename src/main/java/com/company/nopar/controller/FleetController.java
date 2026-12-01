@@ -88,9 +88,10 @@ public class FleetController {
 
     // --- GESTIÓN DE INSPECCIONES ASOCIADAS A LA FLOTA ---
 
-    @Operation(summary = "Lista los partes de un vehículo", description = "Paginado, del más reciente al más antiguo.")
+    @Operation(summary = "Lista los partes de un vehículo",
+            description = "Solo ADMIN y MANAGER: cada parte trae el conductor y lo que declaró. Paginado, del más reciente al más antiguo.")
     @GetMapping("/vehicles/{vehicleId}/inspections")
-    @PreAuthorize("hasAnyRole('DRIVER', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
     public ResponseEntity<PageResponse<InspectionResponse>> getInspectionsByVehicle(
             @PathVariable Long vehicleId,
             @RequestParam(defaultValue = PageResponse.DEFAULT_PAGE)
