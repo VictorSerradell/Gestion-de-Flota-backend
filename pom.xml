@@ -9,10 +9,10 @@
         <relativePath/> <!-- lookup parent from repository -->
     </parent>
     <groupId>com.company</groupId>
-    <artifactId>Nopar</artifactId>
+    <artifactId>flota</artifactId>
     <version>0.0.1-SNAPSHOT</version>
-    <name>Nopar</name>
-    <description>Nopar</description>
+    <name>Gestión de Flota</name>
+    <description>Gestión de Flota</description>
     <url/>
     <licenses>
         <license/>

@@ -1,4 +1,4 @@
-# Despliegue de Nopar
+# Despliegue de Gestión de Flota
 
 Guía corta para poner el backend en un servidor propio (Docker; no hace falta instalar Java ni PostgreSQL) o en Railway (sección «Despliegue en Railway»).
 
@@ -16,7 +16,7 @@ Guía corta para poner el backend en un servidor propio (Docker; no hace falta i
    - `JWT_SECRET`: `openssl rand -base64 48`.
    - `ADMIN_USERNAME` y `ADMIN_PASSWORD`: el primer administrador (solo se crea si no hay ninguno).
    - `SUPER_ADMIN_USERNAME` y `SUPER_ADMIN_PASSWORD`: el super administrador, que puede desactivar y reactivar cuentas. Si pones el nombre de un administrador que ya existe, se le da el rango sin tocar su contraseña.
-   - `NOPAR_DOMAIN`: tu dominio, para el HTTPS.
+   - `FLOTA_DOMAIN`: tu dominio, para el HTTPS.
    - `OPENAPI_ENABLED=false`: oculta la documentación Swagger en producción.
 3. Arranca: `docker compose --profile https up --build -d` (sin `--profile https` no se levanta el HTTPS y la API queda en el puerto 8080).
 4. Comprueba: `curl https://TU_DOMINIO/api/v1/auth/login` debe responder (un 4xx sin credenciales es buena señal) y `docker compose logs api` no debe mostrar errores.
@@ -93,7 +93,7 @@ Alternativa al servidor propio: Railway ejecuta la API y PostgreSQL y da HTTPS s
 
 ### Puesta en marcha
 
-1. Proyecto nuevo → *Deploy from GitHub repo* → `nopar-backend`. Railway detecta el `Dockerfile` y construye la imagen.
+1. Proyecto nuevo → *Deploy from GitHub repo* → `flota-backend`. Railway detecta el `Dockerfile` y construye la imagen.
 2. En el mismo proyecto: *Add* → *Database* → *PostgreSQL*. El servicio se llama `Postgres` (si lo renombras, cambia el nombre en las referencias de abajo).
 3. Servicio de la API → *Variables*:
 
@@ -144,7 +144,7 @@ docker run --rm -v "${PWD}:/out" postgres:18-alpine pg_dump "URL_PUBLICA" -Fc -f
 
 Los conductores dependen de los avisos de ola, así que las push tienen que estar activas en producción. Sin ellas la API funciona, pero no llega nada al móvil con la app cerrada.
 
-1. Firebase → proyecto **Nopar** → *Configuración del proyecto* → *Cuentas de servicio* → *Generar nueva clave privada*. Se descarga un JSON. Guárdalo fuera del repositorio (por ejemplo en `secrets\firebase-service-account.json`, que git ignora) y no lo pegues en chats ni en tickets.
+1. Firebase → el proyecto de la app → *Configuración del proyecto* → *Cuentas de servicio* → *Generar nueva clave privada*. Se descarga un JSON. Guárdalo fuera del repositorio (por ejemplo en `secrets\firebase-service-account.json`, que git ignora) y no lo pegues en chats ni en tickets.
 2. En PowerShell, conviértelo a Base64 en una sola línea y cópialo al portapapeles, sin imprimirlo:
 
    ```
@@ -183,10 +183,10 @@ Cada despliegue de la API (un `git push`) provoca un corte de unos segundos, por
 
 La app de producción apunta a la URL pública y con HTTPS del backend. Se define al compilar, sin tocar el código, con una de estas dos opciones:
 
-- En `local.properties` de la app: `nopar.apiBaseUrlRelease=https://api.miempresa.com/` (en Railway, el dominio generado, con `https://` y la barra final)
-- O con la variable de entorno `NOPAR_API_BASE_URL`.
+- En `local.properties` de la app: `flota.apiBaseUrlRelease=https://api.miempresa.com/` (en Railway, el dominio generado, con `https://` y la barra final)
+- O con la variable de entorno `FLOTA_API_BASE_URL`.
 
-Sin ella, `assembleRelease` y `bundleRelease` se niegan a compilar para no publicar una app que apunte a ninguna parte. La versión debug sigue usando `nopar.apiBaseUrl` (o el emulador por defecto).
+Sin ella, `assembleRelease` y `bundleRelease` se niegan a compilar para no publicar una app que apunte a ninguna parte. La versión debug sigue usando `flota.apiBaseUrl` (o el emulador por defecto).
 
 ## Antes de abrirlo a todo el mundo
 

@@ -1,6 +1,6 @@
-# Caddy: HTTPS automático delante de la API de Nopar. Solo se usa con "docker compose --profile https up -d".
-# NOPAR_DOMAIN es el dominio público (variable del .env); Caddy obtiene y renueva su certificado por sí solo.
-{$NOPAR_DOMAIN} {
+# Caddy: HTTPS automático delante de la API de Gestión de Flota. Solo se usa con "docker compose --profile https up -d".
+# FLOTA_DOMAIN es el dominio público (variable del .env); Caddy obtiene y renueva su certificado por sí solo.
+{$FLOTA_DOMAIN} {
 	encode zstd gzip
 	# Las fotos del chat y de los partes pueden pesar varios MB
 	request_body {

@@ -10,7 +10,7 @@ spring:
     import: optional:file:./.env[.properties]
 
   application:
-    name: Nopar
+    name: flota
 
   datasource:
     # DB_URL permite apuntar a otra base (p. ej. una vacia para probar las migraciones)
