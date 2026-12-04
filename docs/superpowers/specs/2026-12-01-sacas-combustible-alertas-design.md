@@ -1,6 +1,6 @@
 # Combustible, sacas y alertas de partes que faltan
 
-Estado: pendiente de aprobación de Víctor. Afecta al backend (Gestión de Flota), a la app Android (FlotaApp) y al panel web (flota-web).
+Estado: pendiente de aprobación de Víctor. Afecta al backend (Gestión de Flota), a la app Android (Gestion-de-FlotaApp) y al panel web (Gestion-de-Flota-backend-web).
 
 ## Intención
 

@@ -93,7 +93,7 @@ Alternativa al servidor propio: Railway ejecuta la API y PostgreSQL y da HTTPS s
 
 ### Puesta en marcha
 
-1. Proyecto nuevo → *Deploy from GitHub repo* → `flota-backend`. Railway detecta el `Dockerfile` y construye la imagen.
+1. Proyecto nuevo → *Deploy from GitHub repo* → `Gestion-de-Flota-backend`. Railway detecta el `Dockerfile` y construye la imagen.
 2. En el mismo proyecto: *Add* → *Database* → *PostgreSQL*. El servicio se llama `Postgres` (si lo renombras, cambia el nombre en las referencias de abajo).
 3. Servicio de la API → *Variables*:
 
