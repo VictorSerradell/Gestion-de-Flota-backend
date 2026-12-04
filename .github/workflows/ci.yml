@@ -20,7 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
-    # Los tests que necesitan base de datos (NoparApplicationTests y PostgresIntegrationTest) levantan su propio
+    # Los tests que necesitan base de datos (FlotaApplicationTests y PostgresIntegrationTest) levantan su propio
     # PostgreSQL con Testcontainers, para lo que el runner ya trae Docker: no hace falta un servicio Postgres ni
     # variables como DB_PASSWORD o JWT_SECRET.
     steps:
@@ -50,4 +50,4 @@ jobs:
 
       # Comprueba que el Dockerfile construye (no se publica en ningún registro)
       - name: Construir la imagen
-        run: docker build -t nopar:ci .
+        run: docker build -t flota:ci .

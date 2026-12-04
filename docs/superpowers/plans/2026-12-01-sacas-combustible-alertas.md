@@ -35,9 +35,9 @@
 ### Task 1: Parte con combustible y sacas (backend)
 
 **Files:**
-- Create: `src/main/resources/db/migration/V17__sacks_fuel_reminders.sql`, `src/main/java/com/company/nopar/entity/FuelLevel.java`
+- Create: `src/main/resources/db/migration/V17__sacks_fuel_reminders.sql`, `src/main/java/com/company/flota/entity/FuelLevel.java`
 - Modify: `entity/VehicleInspection.java`, `dto/InspectionCreateRequest.java`, `service/InspectionService.java` (`createInspection`), `controller/InspectionController.java` (texto de Swagger)
-- Test: `src/test/java/com/company/nopar/service/InspectionServiceTest.java`, `controller/InspectionControllerTest.java`, `integration/PostgresIntegrationTest.java` y todo `new InspectionCreateRequest(` (grep)
+- Test: `src/test/java/com/company/flota/service/InspectionServiceTest.java`, `controller/InspectionControllerTest.java`, `integration/PostgresIntegrationTest.java` y todo `new InspectionCreateRequest(` (grep)
 
 **Interfaces:**
 - Produces: `enum FuelLevel { FULL, THREE_QUARTERS, HALF, QUARTER, RESERVE }`; `InspectionCreateRequest` con dos componentes nuevos **al final**: `@NotNull(message = "Debe indicar el nivel de combustible") FuelLevel fuelLevel`, `@NotNull(message = "Debe indicar si hay sacas dentro de la furgoneta") Boolean sacksInside`; `VehicleInspection`: `FuelLevel getFuelLevel()`, `Boolean getSacksInside()`, `Boolean getSacksReturned()`, `Long getPreviousInspectionId()` y sus setters (`fuelLevel` con `@Enumerated(EnumType.STRING)`).
@@ -229,17 +229,17 @@ public static PushNotification forUnreturnedSummary(List<String> lines)    // «
 ```
 - [ ] **Step 2: Run** `./mvnw -q test -Dtest=InspectionReminderServiceTest,PushNotificationTest` — Expected: FAIL.
 - [ ] **Step 3: Implement** según las interfaces y el orden descrito; documentar en `DESPLIEGUE.md` las cuatro propiedades `application.inspection.reminders.{cron,zone,missing-grace-minutes,unreturned-after}` (con `-` en `cron` se desactiva).
-- [ ] **Step 4: Run** los tests anteriores y el contexto completo `./mvnw -q test -Dtest=NoparApplicationTests` — Expected: PASS.
+- [ ] **Step 4: Run** los tests anteriores y el contexto completo `./mvnw -q test -Dtest=FlotaApplicationTests` — Expected: PASS.
 - [ ] **Punto de control:** backend completo en verde; sin commit.
 
 ---
 
 ### Task 6: App — combustible y sacas en el parte y en finalizar jornada
 
-**Files:** (`app/src/main/java/com/company/nopar/…`)
+**Files:** (`app/src/main/java/com/company/flota/…`)
 - Create: `ui/inspections/FuelLevel.kt`, `ui/inspections/FuelQuestion.kt`
 - Modify: `data/Models.kt`, `ui/inspections/InspectionFormViewModel.kt`, `ui/inspections/InspectionFormScreen.kt`, `ui/returns/ReturnFormViewModel.kt`, `ui/returns/ReturnFormScreen.kt`
-- Test: `app/src/test/java/com/company/nopar/FormMissingTest.kt`, `InspectionFormPhotosTest.kt`, `ReturnFormPhotoTest.kt`, `ApiContractTest.kt`
+- Test: `app/src/test/java/com/company/flota/FormMissingTest.kt`, `InspectionFormPhotosTest.kt`, `ReturnFormPhotoTest.kt`, `ApiContractTest.kt`
 
 **Interfaces:**
 - Produces:
@@ -323,7 +323,7 @@ assertNull(previousUseLine(null))
 
 ### Task 8: App — tarjetas «sin parte» y «sin devolver» en el inicio
 
-**Files:** `data/Models.kt`, `data/NoparApi.kt`, `data/Repositories.kt` (`TodayScheduleRepository`), `ui/dispatch/Attention.kt`, `ui/dispatch/AttentionText.kt`, `ui/dispatch/DispatchScreen.kt`, `push/NoparMessagingService.kt` (comentario de tipos), `README.md`; test `AttentionTextTest.kt`, `ApiContractTest.kt`
+**Files:** `data/Models.kt`, `data/FlotaApi.kt`, `data/Repositories.kt` (`TodayScheduleRepository`), `ui/dispatch/Attention.kt`, `ui/dispatch/AttentionText.kt`, `ui/dispatch/DispatchScreen.kt`, `push/FlotaMessagingService.kt` (comentario de tipos), `README.md`; test `AttentionTextTest.kt`, `ApiContractTest.kt`
 
 **Interfaces:**
 - Produces:
@@ -332,7 +332,7 @@ assertNull(previousUseLine(null))
 @Serializable data class MissingInspectionItem(val shiftId: Long, val driverUsername: String, val licensePlate: String, val waveName: String, val waveStartTime: String? = null)
 @Serializable data class UnreturnedVehicleItem(val inspectionId: Long, val driverUsername: String, val licensePlate: String, val since: String? = null)
 @Serializable data class DispatchAttention(val missingInspections: List<MissingInspectionItem> = emptyList(), val unreturnedVehicles: List<UnreturnedVehicleItem> = emptyList())
-// NoparApi: @GET("api/v1/dispatch/attention") suspend fun dispatchAttention(): DispatchAttention
+// FlotaApi: @GET("api/v1/dispatch/attention") suspend fun dispatchAttention(): DispatchAttention
 // TodayScheduleRepository: suspend fun attention(): Result<DispatchAttention> = apiCall { api.dispatchAttention() }
 // AttentionUi(+ val missingInspections: List<MissingInspectionItem> = emptyList(), val unreturnedVehicles: List<UnreturnedVehicleItem> = emptyList())
 // AttentionViewModel(vehicles, review, schedule: TodayScheduleRepository, watchFleet: Boolean)  — container.todayShifts

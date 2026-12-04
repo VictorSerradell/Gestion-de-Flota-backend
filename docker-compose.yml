@@ -1,10 +1,10 @@
-# PostgreSQL + la API de Nopar.
+# PostgreSQL + la API de Gestión de Flota.
 #
 #   docker compose up --build -d     # construye la imagen y arranca todo
 #   docker compose logs -f api       # ver el log de la API
 #   docker compose down              # parar (los datos y las fotos se conservan en volúmenes)
 #
-# Con HTTPS (en un servidor con dominio propio): añade NOPAR_DOMAIN al .env y arranca con el perfil https, que
+# Con HTTPS (en un servidor con dominio propio): añade FLOTA_DOMAIN al .env y arranca con el perfil https, que
 # levanta además Caddy delante de la API y gestiona solo el certificado (ver DESPLIEGUE.md):
 #   docker compose --profile https up --build -d
 #
@@ -54,13 +54,13 @@ services:
       SHOW_SQL: ${SHOW_SQL:-false}
       WAVE_CALL_ACK_WINDOW_MINUTES: ${WAVE_CALL_ACK_WINDOW_MINUTES:-60}
       FCM_ENABLED: ${FCM_ENABLED:-false}
-      # Ruta dentro del contenedor: la carpeta ./secrets se monta en /run/secrets/nopar (ver .env.example)
-      FCM_CREDENTIALS_FILE: /run/secrets/nopar/firebase-service-account.json
+      # Ruta dentro del contenedor: la carpeta ./secrets se monta en /run/secrets/flota (ver .env.example)
+      FCM_CREDENTIALS_FILE: /run/secrets/flota/firebase-service-account.json
     volumes:
       - uploads:/data/uploads
-      - ./secrets:/run/secrets/nopar:ro
+      - ./secrets:/run/secrets/flota:ro
 
-  # HTTPS opcional: solo arranca con --profile https. Caddy pide y renueva el certificado de NOPAR_DOMAIN por sí solo
+  # HTTPS opcional: solo arranca con --profile https. Caddy pide y renueva el certificado de FLOTA_DOMAIN por sí solo
   # (el dominio tiene que apuntar a este servidor y los puertos 80 y 443 estar abiertos) y reenvía a la API.
   caddy:
     image: caddy:2-alpine
@@ -72,7 +72,7 @@ services:
       - "80:80"
       - "443:443"
     environment:
-      NOPAR_DOMAIN: ${NOPAR_DOMAIN:-}
+      FLOTA_DOMAIN: ${FLOTA_DOMAIN:-${NOPAR_DOMAIN:-}}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data # los certificados: se conservan entre reinicios

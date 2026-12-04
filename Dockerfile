@@ -20,15 +20,15 @@ RUN ./mvnw -B -q -Dmaven.test.skip=true package
 
 # ---------- Etapa 2: imagen final, solo con el JRE ----------
 FROM eclipse-temurin:21-jre
-RUN groupadd --system nopar \
-    && useradd --system --gid nopar --home-dir /app nopar \
+RUN groupadd --system flota \
+    && useradd --system --gid flota --home-dir /app flota \
     && mkdir -p /app /data/uploads \
-    && chown -R nopar:nopar /app /data
+    && chown -R flota:flota /app /data
 WORKDIR /app
 
-COPY --from=build --chown=nopar:nopar /workspace/target/*.jar app.jar
+COPY --from=build --chown=flota:flota /workspace/target/*.jar app.jar
 
-USER nopar
+USER flota
 
 # La zona horaria importa: los partes guardan la hora local (LocalDateTime.now()) y los trabajos programados
 # (reseteo nocturno, limpieza de tokens) tienen su propia zona en application.yaml.

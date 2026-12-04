@@ -1,12 +1,12 @@
 # Combustible, sacas y alertas de partes que faltan
 
-Estado: pendiente de aprobación de Víctor. Afecta al backend (Nopar), a la app Android (NoparApp) y al panel web (nopar-web).
+Estado: pendiente de aprobación de Víctor. Afecta al backend (Gestión de Flota), a la app Android (FlotaApp) y al panel web (flota-web).
 
 ## Intención
 
 Hoy el equipo de reparto de la estación coordina el parte matutino por WhatsApp y Google Forms. Lo que el formulario
-de Nopar no recoge todavía, y WhatsApp sí pide, es el combustible y las sacas. Además, el encargado repite a mano
-"RECORDAR TODOS EL FORMULARIO" porque no sabe quién lo ha hecho. Esto se añade para que Nopar sustituya de verdad esa
+de Gestión de Flota no recoge todavía, y WhatsApp sí pide, es el combustible y las sacas. Además, el encargado repite a mano
+"RECORDAR TODOS EL FORMULARIO" porque no sabe quién lo ha hecho. Esto se añade para que Gestión de Flota sustituya de verdad esa
 parte del chat y se pueda enseñar al dueño.
 
 Las sacas son donde se llevan los paquetes. Al acabar el itinerario hay que volver a la base y entregar los paquetes
@@ -27,7 +27,7 @@ siguiente el siguiente conductor reparte con ellas dentro y estorban. Lo que int
 - Foto del interior de la furgoneta, nivel de combustible al devolver, contar las sacas.
 - Los paquetes sin repartir: los gestiona la app de Amazon.
 - Bloquear el parte, la furgoneta o la jornada por sacas o por combustible.
-- Un flujo de sanciones: Nopar enseña los datos, las decisiones son del encargado y del dueño.
+- Un flujo de sanciones: Gestión de Flota enseña los datos, las decisiones son del encargado y del dueño.
 
 ## Anti-objetivos (sería un fallo aunque funcione)
 
