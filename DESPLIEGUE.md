@@ -47,6 +47,7 @@ Se ajustan en `application.yaml` (`application.inspection.reminders.*`): `cron`,
 ## Seguridad de las cuentas
 
 - **Intentos de login:** tras 5 contraseñas equivocadas de un mismo usuario desde una misma IP, ese usuario queda bloqueado 15 minutos en esa IP (la app muestra cuánto esperar); también se frena a quien prueba un mismo usuario desde muchas IP (20 fallos) o muchos usuarios desde una IP (50 fallos). Lo borra un inicio de sesión correcto. Los contadores viven en memoria: reiniciar el backend los borra. `LOGIN_RATE_LIMIT_ENABLED=false` lo apaga (solo para depurar).
+- **Contraseñas puestas por un administrador:** al dar de alta una cuenta o restablecer su contraseña, la app y el panel web le piden a su dueño que la cambie al entrar (los conductores también). Lo piden los clientes: una app sin actualizar sigue funcionando sin pedirlo.
 - **Auditoría:** altas, desactivaciones, reactivaciones, cambios y restablecimientos de contraseña y ascensos a super administrador quedan anotados con quién lo hizo y sobre quién (`GET /api/v1/admin/audit`, solo administradores, solo lectura). Se conserva siempre y va incluida en la copia de seguridad de la base de datos.
 
 ## Copias de seguridad

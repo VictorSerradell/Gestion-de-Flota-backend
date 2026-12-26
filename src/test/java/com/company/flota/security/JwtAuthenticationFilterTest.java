@@ -143,6 +143,22 @@ class JwtAuthenticationFilterTest {
     }
 
     @Test
+    void givenAPasswordSetByAnAdmin_whenGenerateToken_thenTheTokenAsksToChangeItOnlyWhilePending() {
+        com.company.flota.entity.User pending = new com.company.flota.entity.User();
+        pending.setUsername("conductor1");
+        pending.setRole(com.company.flota.entity.User.Role.DRIVER);
+        pending.setMustChangePassword(true);
+        Boolean before = jwtService.extractClaim(jwtService.generateToken(pending),
+                claims -> claims.get("mustChangePassword", Boolean.class));
+
+        pending.setMustChangePassword(false);
+        Object after = jwtService.extractClaim(jwtService.generateToken(pending), claims -> claims.get("mustChangePassword"));
+
+        assertThat(before).isTrue();
+        assertThat(after).isNull();
+    }
+
+    @Test
     void givenExpiredToken_whenFilter_thenContinuesWithoutAuthentication() throws Exception {
         String expiredToken = jwtServiceWith(SECRET, -1_000L).generateToken(driver);
         MockFilterChain chain = new MockFilterChain();

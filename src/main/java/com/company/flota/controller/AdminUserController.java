@@ -39,7 +39,8 @@ public class AdminUserController {
         return userService.listUsers().stream().map(UserResponse::from).toList();
     }
 
-    @Operation(summary = "Crea un conductor")
+    @Operation(summary = "Crea un conductor",
+            description = "Al entrar por primera vez se le pide cambiar esta contraseña por una suya.")
     @ApiResponse(responseCode = "409", description = "Ya existe un usuario con ese nombre")
     @PostMapping
     public ResponseEntity<UserResponse> createDriver(@Valid @RequestBody CreateUserRequest request) {
@@ -80,7 +81,7 @@ public class AdminUserController {
     }
 
     @Operation(summary = "Restablece la contraseña de un conductor o de un encargado",
-            description = "Para quien ha olvidado la suya: no exige la contraseña actual y cierra todas sus sesiones (revoca sus refresh tokens y da de baja sus dispositivos push). Vale para conductores y encargados; los administradores cambian la suya con PATCH /api/v1/auth/password.")
+            description = "Para quien ha olvidado la suya: no exige la contraseña actual, cierra todas sus sesiones (revoca sus refresh tokens y da de baja sus dispositivos push) y se le pide cambiarla al volver a entrar. Vale para conductores y encargados; los administradores cambian la suya con PATCH /api/v1/auth/password.")
     @ApiResponse(responseCode = "204", description = "Contraseña restablecida y sesiones cerradas")
     @ApiResponse(responseCode = "400", description = "El usuario no es un conductor ni un encargado, o la nueva contraseña no es válida")
     @ApiResponse(responseCode = "404", description = "No existe ese usuario")

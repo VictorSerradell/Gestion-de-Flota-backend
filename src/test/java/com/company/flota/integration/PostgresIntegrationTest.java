@@ -128,7 +128,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * Prueba de integración contra un PostgreSQL real levantado con Testcontainers (hace falta Docker en marcha).
  *
  * Lo que no pueden comprobar los tests con mocks:
- * - que Flyway construye el esquema completo (de V1 a V17) sobre una base de datos vacía y que Hibernate
+ * - que Flyway construye el esquema completo (de V1 a V18) sobre una base de datos vacía y que Hibernate
  *   (ddl-auto: validate) acepta ese esquema: si un nombre de columna no coincide, el contexto ni arranca;
  * - que los listados paginados se convierten a respuestas FUERA de la transacción, como hace el controlador con
  *   open-in-view desactivado, sin LazyInitializationException y sin una consulta extra por inspección (N+1);
@@ -289,7 +289,7 @@ class PostgresIntegrationTest {
         List<String> uniques = jdbc.queryForList(
                 "select conname from pg_constraint where contype = 'u'", String.class);
 
-        assertThat(applied).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17");
+        assertThat(applied).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18");
         assertThat(indexes).contains(
                 "idx_vehicle_inspections_vehicle_date",
                 "idx_vehicle_inspections_driver_date",
@@ -851,7 +851,6 @@ class PostgresIntegrationTest {
                 // cambiar la contraseña exige token (hereda el requisito global) y el cuerpo lleva la actual y la nueva
                 .andExpect(jsonPath("$.paths['/api/v1/auth/password'].patch").exists())
                 .andExpect(jsonPath("$.paths['/api/v1/auth/password'].patch.security").doesNotExist())
-                .andExpect(jsonPath("$.paths['/api/v1/auth/password'].patch.responses['403']").exists())
                 // desactivar y reactivar cuentas (solo el super administrador); la lista dice quién está activo
                 .andExpect(jsonPath("$.paths['/api/v1/admin/users/{id}/deactivate'].patch.responses['204']").exists())
                 .andExpect(jsonPath("$.paths['/api/v1/admin/users/{id}/deactivate'].patch.responses['403']").exists())
@@ -1261,22 +1260,37 @@ class PostgresIntegrationTest {
     }
 
     @Test
-    void aDriverCannotChangeHisOwnPasswordAndKeepsHisSessionsAndDevices() throws Exception {
-        User driver = userService.createDriver("driver1", "clave-vieja-123");
-        deviceService.registerDevice(driver, "tok-driver1-movil", DeviceToken.Platform.ANDROID);
-        String access = field(login("driver1", "clave-vieja-123").andExpect(status().isOk()), "accessToken");
+    void aPasswordSetByAnAdminIsAskedToBeChangedUntilItsOwnerDoes() throws Exception {
+        User driver = userService.createDriver("driver1", "clave-del-admin-1");
+        ResultActions first = login("driver1", "clave-del-admin-1").andExpect(status().isOk());
+        String access = field(first, "accessToken");
+        assertThat(mustChangePassword(access)).isTrue();
 
-        mockMvc.perform(patch("/api/v1/auth/password")
+        // Renovar la sesión sin haberla cambiado no quita el aviso
+        ResultActions refreshed = mockMvc.perform(post("/api/v1/auth/refresh")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"refreshToken\": \"" + field(first, "refreshToken") + "\"}"))
+                .andExpect(status().isOk());
+        assertThat(mustChangePassword(field(refreshed, "accessToken"))).isTrue();
+
+        // El propio conductor la cambia: los tokens nuevos, y los siguientes inicios de sesión, ya no lo piden
+        ResultActions changed = mockMvc.perform(patch("/api/v1/auth/password")
                         .header("Authorization", "Bearer " + access)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"currentPassword\": \"clave-vieja-123\", \"newPassword\": \"clave-nueva-456\"}"))
-                .andExpect(status().isForbidden());
+                        .content("{\"currentPassword\": \"clave-del-admin-1\", \"newPassword\": \"clave-propia-456\"}"))
+                .andExpect(status().isOk());
+        assertThat(mustChangePassword(field(changed, "accessToken"))).isFalse();
+        login("driver1", "clave-del-admin-1").andExpect(status().isUnauthorized());
+        assertThat(mustChangePassword(field(login("driver1", "clave-propia-456"), "accessToken"))).isFalse();
 
-        // No cambia nada: la contraseña, la sesión y el dispositivo siguen como estaban
-        assertThat(refreshTokenRepository.count()).isEqualTo(1);
-        assertThat(deviceTokenRepository.countByUserId(driver.getId())).isEqualTo(1);
-        login("driver1", "clave-vieja-123").andExpect(status().isOk());
-        login("driver1", "clave-nueva-456").andExpect(status().isUnauthorized());
+        // Si un administrador se la restablece, se vuelve a pedir
+        userService.resetPassword(driver.getId(), "clave-del-admin-2");
+        assertThat(mustChangePassword(field(login("driver1", "clave-del-admin-2"), "accessToken"))).isTrue();
+    }
+
+    private static boolean mustChangePassword(String accessToken) {
+        String claims = new String(Base64.getUrlDecoder().decode(accessToken.split("\\.")[1]), StandardCharsets.UTF_8);
+        return claims.contains("\"mustChangePassword\":true");
     }
 
     @Test
