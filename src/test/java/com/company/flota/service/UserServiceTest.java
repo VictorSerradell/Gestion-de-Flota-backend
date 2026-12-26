@@ -220,16 +220,41 @@ class UserServiceTest {
     }
 
     @Test
-    void givenADriver_whenChangePassword_thenDeniedAndNothingIsTouched() {
+    void givenADriverWithAPasswordSetByAnAdmin_whenChangePassword_thenItIsAllowedAndNoLongerPending() {
         User driver = existingUser("conductor1", "$2a$10$viejo");
+        driver.setMustChangePassword(true);
+        when(userRepository.findById(7L)).thenReturn(Optional.of(driver));
+        when(passwordEncoder.matches("clave-vieja-123", "$2a$10$viejo")).thenReturn(true);
+        when(passwordEncoder.encode("clave-nueva-456")).thenReturn("$2a$10$nuevo");
+
+        userService.changePassword(7L, "clave-vieja-123", "clave-nueva-456");
+
+        assertThat(driver.getPassword()).isEqualTo("$2a$10$nuevo");
+        assertThat(driver.isMustChangePassword()).isFalse();
+        verify(refreshTokenService).deleteByUser("conductor1");
+    }
+
+    @Test
+    void givenAPendingChange_whenTheCurrentPasswordIsWrong_thenItIsStillPending() {
+        User driver = existingUser("conductor1", "$2a$10$viejo");
+        driver.setMustChangePassword(true);
         when(userRepository.findById(7L)).thenReturn(Optional.of(driver));
 
-        assertThatThrownBy(() -> userService.changePassword(7L, "clave-vieja-123", "clave-nueva-456"))
-                .isInstanceOf(AccessDeniedException.class)
-                .hasMessageContaining("conductores");
+        assertThatThrownBy(() -> userService.changePassword(7L, "no-es-esta-1", "clave-nueva-456"))
+                .isInstanceOf(InvalidRequestException.class);
 
-        assertThat(driver.getPassword()).isEqualTo("$2a$10$viejo");
-        verifyNoInteractions(passwordEncoder, refreshTokenService, deviceService);
+        assertThat(driver.isMustChangePassword()).isTrue();
+    }
+
+    @Test
+    void whenAnAdminCreatesADriverOrAManager_thenTheyMustChangeThePasswordButABootstrapAdminNeedNot() {
+        when(passwordEncoder.encode("password-segura-123")).thenReturn("$2a$10$hash");
+        when(userRepository.saveAndFlush(any(User.class))).thenAnswer(call -> call.getArgument(0));
+
+        assertThat(userService.createDriver("conductor2", "password-segura-123").isMustChangePassword()).isTrue();
+        assertThat(userService.createManager("encargado2", "password-segura-123").isMustChangePassword()).isTrue();
+        assertThat(userService.createUser("admin2", "password-segura-123", User.Role.ADMIN).isMustChangePassword()).isFalse();
+        assertThat(userService.createSuperAdmin("jefe", "password-segura-123").isMustChangePassword()).isFalse();
     }
 
     @Test
@@ -617,6 +642,7 @@ class UserServiceTest {
         userService.resetPassword(7L, "clave-nueva-456");
 
         assertThat(driver.getPassword()).isEqualTo("$2a$10$nuevo");
+        assertThat(driver.isMustChangePassword()).isTrue();
         verify(refreshTokenService).deleteByUser("conductor1");
         verify(deviceService).unregisterAllDevices(7L);
         // el administrador no necesita conocer la contraseña anterior

@@ -133,15 +133,18 @@ class AuthEndpointsSecurityTest {
     }
 
     @Test
-    void givenADriver_whenChangePassword_thenForbiddenAndNothingChanges() throws Exception {
-        // Un conductor no cambia su contraseña: se la restablece un administrador
+    void givenADriver_whenChangePassword_thenOkWithAFreshPairOfTokens() throws Exception {
+        when(userService.changePassword(1L, "clave-vieja-123", "clave-nueva-456")).thenReturn(driver());
+        when(jwtService.generateToken(any(User.class))).thenReturn("access-nuevo");
+        when(refreshTokenService.createRefreshToken(any(User.class)))
+                .thenReturn(new IssuedRefreshToken("refresh-nuevo", driver()));
+
         mockMvc.perform(patch("/api/v1/auth/password")
                         .with(user(driver()))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(PASSWORD_CHANGE))
-                .andExpect(status().isForbidden());
-
-        verifyNoInteractions(userService, refreshTokenService);
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accessToken").value("access-nuevo"));
     }
 
     @Test

@@ -17,7 +17,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -90,17 +89,14 @@ public class AuthController {
     }
 
     /**
-     * Cambio de contraseña del usuario autenticado. Solo para encargados y administradores: un conductor no puede
-     * cambiar la suya (si la olvida o quiere otra, se la restablece un administrador con
-     * PATCH /api/v1/admin/users/{id}/password). Cierra todas sus sesiones (otros dispositivos incluidos) y
+     * Cambio de contraseña del usuario autenticado, sea cual sea su rol. Es también como se atiende el cambio
+     * obligatorio (claim "mustChangePassword" del access token): los tokens nuevos ya no lo traen. Cierra todas sus sesiones (otros dispositivos incluidos) y
      * devuelve un par de tokens nuevo para este dispositivo, de modo que el usuario no tenga que volver a iniciar
      * sesión; el cliente debe guardar los nuevos y descartar los anteriores.
      */
     @Operation(summary = "Cambia la contraseña",
-            description = "Solo encargados y administradores; a un conductor se le restablece con PATCH /api/v1/admin/users/{id}/password. Exige la contraseña actual. Revoca todos los refresh tokens del usuario (en todos sus dispositivos) y devuelve un par de tokens nuevo para este: el cliente debe guardarlo y descartar el anterior. También da de baja todos sus dispositivos push, este incluido: la app debe volver a registrarlo con POST /api/v1/devices. Los access tokens ya emitidos valen hasta que caduquen (15 minutos).")
+            description = "Para cualquier usuario. Exige la contraseña actual. Si el access token trae el claim mustChangePassword (la contraseña la puso un administrador), el cliente debe pedir este cambio antes de seguir; los tokens nuevos ya no lo traen. Revoca todos los refresh tokens del usuario (en todos sus dispositivos) y devuelve un par de tokens nuevo para este: el cliente debe guardarlo y descartar el anterior. También da de baja todos sus dispositivos push, este incluido: la app debe volver a registrarlo con POST /api/v1/devices. Los access tokens ya emitidos valen hasta que caduquen (15 minutos).")
     @ApiResponse(responseCode = "400", description = "Contraseña actual incorrecta, nueva contraseña no válida o igual a la actual. Es un 400 y no un 401: el usuario sigue autenticado")
-    @ApiResponse(responseCode = "403", description = "Un conductor no puede cambiar su contraseña: se la restablece un administrador")
-    @PreAuthorize("hasAnyRole('MANAGER', 'ADMIN')")
     @PatchMapping("/password")
     public ResponseEntity<TokenResponse> changePassword(@AuthenticationPrincipal User currentUser,
                                                         @Valid @RequestBody ChangePasswordRequest request) {

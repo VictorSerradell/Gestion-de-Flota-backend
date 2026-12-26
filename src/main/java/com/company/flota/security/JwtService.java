@@ -47,6 +47,10 @@ public class JwtService {
         if (userDetails instanceof User user && user.isSuperAdmin()) {
             extraClaims.put("superAdmin", true);
         }
+        // Le dice a la app y al panel que pidan cambiar la contraseña antes de seguir. Al cambiarla se emiten tokens sin él
+        if (userDetails instanceof User user && user.isMustChangePassword()) {
+            extraClaims.put("mustChangePassword", true);
+        }
 
         return buildToken(extraClaims, userDetails, jwtExpiration);
     }

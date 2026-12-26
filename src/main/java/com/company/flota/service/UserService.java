@@ -41,26 +41,28 @@ public class UserService {
         return userRepository.findAll(Sort.by(Sort.Order.asc("username").ignoreCase()));
     }
 
+    /** La contraseña de un alta la elige un administrador: a su dueño se le pide cambiarla al entrar. */
     @Transactional
     public User createDriver(String username, String rawPassword) {
-        return createUser(username, rawPassword, User.Role.DRIVER);
+        return create(username, rawPassword, User.Role.DRIVER, false, true);
     }
 
     /** Un encargado: puede dar la orden de subir a una ola, pero no administra nada más. */
     @Transactional
     public User createManager(String username, String rawPassword) {
-        return createUser(username, rawPassword, User.Role.MANAGER);
+        return create(username, rawPassword, User.Role.MANAGER, false, true);
     }
 
+    /** Alta sin cambio obligatorio: la usa el arranque para el primer administrador, que pone su propia contraseña. */
     @Transactional
     public User createUser(String username, String rawPassword, User.Role role) {
-        return create(username, rawPassword, role, false);
+        return create(username, rawPassword, role, false, false);
     }
 
     /** Un super administrador: administrador que además puede desactivar y reactivar a otros usuarios. */
     @Transactional
     public User createSuperAdmin(String username, String rawPassword) {
-        return create(username, rawPassword, User.Role.ADMIN, true);
+        return create(username, rawPassword, User.Role.ADMIN, true, false);
     }
 
     /**
@@ -137,7 +139,8 @@ public class UserService {
         }
     }
 
-    private User create(String username, String rawPassword, User.Role role, boolean superAdmin) {
+    private User create(String username, String rawPassword, User.Role role, boolean superAdmin,
+                        boolean mustChangePassword) {
         requireWithinBcryptLimit(rawPassword, "La contraseña");
         if (userRepository.existsByUsername(username)) {
             throw new DuplicateResourceException("Ya existe un usuario con el nombre: " + username);
@@ -148,6 +151,7 @@ public class UserService {
         user.setPassword(passwordEncoder.encode(rawPassword));
         user.setRole(role);
         user.setSuperAdmin(superAdmin);
+        user.setMustChangePassword(mustChangePassword);
 
         User saved;
         try {
@@ -172,16 +176,12 @@ public class UserService {
      * Los datos incorrectos son un 400 (InvalidRequestException) y no un 401: el usuario SÍ está autenticado, y un 401
      * haría que el cliente intentara renovar el token o cerrara la sesión.
      *
-     * Un conductor no puede cambiar su contraseña (AccessDeniedException, un 403): se la restablece un administrador.
-     * El endpoint ya lo exige con @PreAuthorize; esta comprobación evita que otra vía de entrada se lo salte.
+     * Vale para cualquier rol y deja la cuenta sin cambio pendiente: la contraseña ya es de su dueño.
      */
     @Transactional
     public User changePassword(Long userId, String currentPassword, String newPassword) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("Usuario no encontrado"));
-        if (user.getRole() == User.Role.DRIVER) {
-            throw new AccessDeniedException("Los conductores no pueden cambiar su contraseña: pídesela a un administrador");
-        }
 
         // Una contraseña actual de más de 72 bytes no puede ser la guardada: se rechaza sin llegar al encoder
         if (exceedsBcryptLimit(currentPassword) || !passwordEncoder.matches(currentPassword, user.getPassword())) {
@@ -197,6 +197,7 @@ public class UserService {
         refreshTokenService.deleteByUser(user.getUsername());
         deviceService.unregisterAllDevices(user.getId());
         user.setPassword(newHash);
+        user.setMustChangePassword(false);
         auditService.record(AuditEvent.Action.PASSWORD_CHANGED, user, user, null);
         return user;
     }
@@ -205,7 +206,7 @@ public class UserService {
      * Restablecimiento por un administrador: asigna una contraseña nueva a un conductor o a un encargado que ha olvidado
      * la suya y cierra todas sus sesiones y da de baja sus dispositivos push. No exige la contraseña actual. No vale
      * para administradores: un administrador cambia la suya con su contraseña actual, y así ninguno puede quedarse en
-     * silencio con la cuenta de otro.
+     * silencio con la cuenta de otro. A su dueño se le pide cambiarla al entrar.
      */
     @Transactional
     public void resetPassword(Long userId, String newPassword) {
@@ -220,6 +221,7 @@ public class UserService {
         refreshTokenService.deleteByUser(user.getUsername());
         deviceService.unregisterAllDevices(user.getId());
         user.setPassword(newHash);
+        user.setMustChangePassword(true);
         auditService.record(AuditEvent.Action.PASSWORD_RESET, user, "rol " + user.getRole());
     }
 

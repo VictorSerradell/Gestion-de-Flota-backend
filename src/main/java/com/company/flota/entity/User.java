@@ -42,6 +42,13 @@ public class User implements UserDetails {
     @Column(name = "super_admin", nullable = false)
     private boolean superAdmin = false;
 
+    /**
+     * La contraseña la puso un administrador y su dueño aún no la ha cambiado. Los clientes piden cambiarla al entrar; el
+     * servidor no bloquea el resto de la API, para que una app sin actualizar siga funcionando.
+     */
+    @Column(name = "must_change_password", nullable = false)
+    private boolean mustChangePassword = false;
+
     public enum Role {
         /** Conductor. */
         DRIVER,
